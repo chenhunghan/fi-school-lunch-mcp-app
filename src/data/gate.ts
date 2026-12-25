@@ -14,8 +14,14 @@ export const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** So long a failure is remembered. Waiting for a kitchen that's down takes long each time */
 export const AWAY = 2 * MINUTE;
-/** A list of schools is read again after a day. If that fails, an older one is better than none */
-const LIST_ENDS = 14 * DAY;
+/** For so long a list isn't read again, and for so long an older one is better than none when that fails */
+export interface Times {
+  fresh: number;
+  ends: number;
+}
+const SCHOOLS: Times = { fresh: DAY, ends: 14 * DAY };
+export const RECIPES: Times = { fresh: 7 * DAY, ends: 60 * DAY };
+export const ONE_RECIPE: Times = { fresh: 30 * DAY, ends: 60 * DAY };
 
 export interface Host {
   /** For the storage, and in HOST_IDS */
@@ -36,6 +42,10 @@ export const HOSTS = {
   cgi: { id: "cgi", name: "Espoo's and Vantaa's menu service", most: 60 },
   palmia: { id: "palmia", name: "Palmia", most: 40 },
   mealdoo: { id: "mealdoo", name: "Kauniainen's menu service", most: 30 },
+  palvelukeskus: { id: "palvelukeskus", name: "Palvelukeskus Helsinki", most: 10 },
+  kaarea: { id: "kaarea", name: "Kaarea", most: 20 },
+  nuorten: { id: "nuorten", name: "Nuorten Helsinki", most: 20 },
+  espoofi: { id: "espoofi", name: "Espoo's website", most: 10 },
 } as const satisfies Record<string, Host>;
 /** On a computer, a reset waits for all of them */
 export const HOST_IDS = Object.keys(HOSTS);
@@ -57,6 +67,8 @@ export interface List<T> {
   at: number;
   value: T;
 }
+/** `old`: why it couldn't be read again */
+export type Listed<T> = List<T> & { old?: string };
 
 export class Gate {
   private kept: Kept;
@@ -89,11 +101,11 @@ export class Gate {
     });
   }
 
-  /** A list that hardly changes: a day old at most or, when it can't be read again, the last one with the reason. */
-  async list<T>({ host }: Kitchen, name: string, load: () => Promise<T>): Promise<List<T> & { old?: string }> {
+  /** What hardly changes: a day old at most, or what `times` says. When it can't be read again, the last one with the reason. */
+  async list<T>({ host }: Kitchen, name: string, load: () => Promise<T>, times = SCHOOLS): Promise<Listed<T>> {
     const fresh = () => {
       const had = this.kept.get<List<T>>(name);
-      return { had, good: had && this.now() - had.at < DAY ? had : undefined };
+      return { had, good: had && this.now() - had.at < times.fresh ? had : undefined };
     };
     const { had, good } = fresh();
     if (good) return good;
@@ -102,7 +114,7 @@ export class Gate {
         const meanwhile = fresh().good;
         if (meanwhile) return meanwhile;
         const list = { at: this.now(), value: await load() };
-        this.write(name, list, LIST_ENDS);
+        this.write(name, list, times.ends);
         return list;
       });
     } catch (err) {
@@ -120,13 +132,17 @@ export class Gate {
   }
 
   /** What `understand` makes of an answer's JSON. One that it can't use is a failure like any other, never an empty list. */
-  async ask<T>(kitchen: Kitchen, url: string, understand: (json: unknown) => T, { body, extra = false }: Question = {}): Promise<T> {
+  ask = <T>(kitchen: Kitchen, url: string, understand: (json: unknown) => T, question: Question = {}): Promise<T> => this.about(kitchen, url, (text) => understand(JSON.parse(text)), question);
+  /** The same for a web page. */
+  askPage = <T>(kitchen: Kitchen, url: string, understand: (html: string) => T): Promise<T> => this.about(kitchen, url, understand, {}, "text/html");
+
+  private async about<T>(kitchen: Kitchen, url: string, understand: (text: string) => T, { body, extra = false }: Question, accept?: string): Promise<T> {
     const sent = body === undefined ? undefined : JSON.stringify(body);
     // Only this question rests when its failure says nothing about the others: another school's menu may be fine
     const question = { id: this.named("question", createHash("sha256").update(`${url} ${sent}`).digest("base64url")), name: kitchen.name };
-    const { body: text } = await this.answer(kitchen, question, extra, url, sent);
+    const { body: text } = await this.answer(kitchen, question, extra, url, sent, accept);
     try {
-      return understand(JSON.parse(text));
+      return understand(text);
     } catch {
       // Whatever was thrown: its text could hold a part of the answer
       throw this.failed(question, "answered in a form that this server doesn't know");
@@ -134,7 +150,7 @@ export class Gate {
   }
 
   /** An answer of 200, or a Tell with the reason. */
-  private async answer(kitchen: Kitchen, question: { id: string; name: string }, extra: boolean, url: string, body?: string): Promise<Answer> {
+  private async answer(kitchen: Kitchen, question: { id: string; name: string }, extra: boolean, url: string, body?: string, accept?: string): Promise<Answer> {
     const { host } = kitchen;
     for (const { id } of [host, kitchen, question]) {
       const away = this.kept.get<{ why: string }>(`away ${id}`);
@@ -144,7 +160,7 @@ export class Gate {
     if (!allowed.ok) throw new Tell(`${host.name} has been asked ${host.most} times in the last hour, the most this server does. It can go on after ${this.after(allowed.waitMs)}.`);
     let answer: Answer;
     try {
-      answer = await this.send(url, LIMITS, body);
+      answer = await this.send(url, LIMITS, body, accept);
     } catch (err) {
       if (err instanceof NoAnswer) throw this.failed(extra ? question : kitchen, "didn't answer");
       throw err;

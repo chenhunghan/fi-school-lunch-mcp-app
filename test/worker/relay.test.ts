@@ -29,7 +29,7 @@ describe("on the built server", () => {
   test.each(["auto", "legacy"] as const)("every request leaves from the handler, also while the answer is streamed (%s)", async (mode) => {
     const at = await server({ lasts: Infinity });
     const client = await at.assistant(undefined, { versionNegotiation: { mode } });
-    for (const [name, args] of [["schools", {}], ["menu", { school: "espoo:Mallikoulujalukio", when: "next_week" }], ["dish", { school: "vantaa:EsimKO", dish: "linssipata" }], ["menu", { school: "kauniainen:koulut" }]] as const) expect(await call(client, name, args)).not.toMatch(/NOT ALL|didn't answer|went wrong/);
+    for (const [name, args] of [["schools", {}], ["menu", { school: "espoo:Mallikoulujalukio", when: "next_week" }], ["dish", { school: "vantaa:EsimKO", dish: "linssipata" }], ["menu", { school: "kauniainen:koulut" }], ["recipe", { dish: "papuvuoka" }]] as const) expect(await call(client, name, args)).not.toMatch(/NOT ALL|didn't answer|went wrong/);
     // The menus are asked for with a body, which has to arrive too
     expect(new Set(at.hosts.heard.map((h) => h.method))).toEqual(new Set(["GET", "POST"]));
     expect(at.hosts.heard.length).toBeGreaterThan(12);
@@ -103,6 +103,17 @@ describe("the relay", () => {
     expect(await by(handler, () => relayed(PAGE, LIMITS, "[1]"))).toBe("handler [1]");
     expect(await by(gone, () => relayed(PAGE, LIMITS, "[1]"))).toBe("POST [1]");
     expect(new Headers(direct.mock.calls[0]![1].headers).get("Content-Type")).toBe("application/json");
+  });
+
+  test("a web page is asked for as one, by the handler and by the object, and anything else as JSON", async () => {
+    const direct = vi.fn(async (_: string, init: RequestInit) => new Response(new Headers(init.headers).get("Accept")));
+    vi.stubGlobal("fetch", direct);
+    const handler = vi.fn(async (url?: string, _ms?: number, _body?: string, accept?: string) => (url ? new Response(`handler ${accept}`) : undefined));
+    expect(await by(handler, () => relayed(PAGE, LIMITS, undefined, "text/html"))).toBe("handler text/html");
+    expect(await by(gone, () => relayed(PAGE, LIMITS, undefined, "text/html"))).toBe("text/html");
+    expect(await by(gone, () => relayed(PAGE, LIMITS))).toBe("application/json");
+    // Without a handler at all, as for the version before an update
+    expect((await relayed(PAGE, LIMITS, undefined, "text/html")).body).toBe("text/html");
   });
 
   test("no answer, and one that's too long, are that, and no reason to ask again", async () => {

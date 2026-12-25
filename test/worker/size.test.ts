@@ -6,6 +6,9 @@ import { expect, test } from "vitest";
 import { readPage } from "../../src/data/palmia.ts";
 import { addDays, dateOf, type Day, mondayOf, weekday } from "../../src/when.ts";
 import { FOODS, palmiaPage } from "../emulator/kitchens.ts";
+import { helsinkiPage, html } from "../emulator/recipes.ts";
+import { readHelsinki } from "../../src/data/recipes.ts";
+import { readBlocks } from "../../src/data/blocks.ts";
 import { call } from "../support/computer.ts";
 import { server } from "../support/server.ts";
 
@@ -56,4 +59,18 @@ test("Palmia's page, twice as large as the largest seen, is read in a moment", (
   const again = performance.now();
   expect(() => readPage(`<div class="${"<".repeat(300_000)}`)).toThrow();
   expect(performance.now() - again).toBeLessThan(1_000);
+});
+
+test("a page with recipes, twice as large as the one seen, is read in a moment, and so is one that's meant to be slow", () => {
+  const { h, ul } = html;
+  const inner = h(3, "Tarvitset") + ul(...Array.from({ length: 60 }, (_, i) => `${i} dl <span class="${"a".repeat(80)}">vettä</span>`)) + h(3, "Toimi näin") + "<p>Keitä.</p>";
+  const page = helsinkiPage([{ title: "Suuri viikko", items: Array.from({ length: 80 }, (_, i) => ({ id: `ruoka-${i}`, title: `Ruoka ${i}`, inner })) }]);
+  expect(page.length).toBeGreaterThan(640_000);
+  const quick = (run: () => unknown) => {
+    const start = performance.now();
+    run();
+    expect(performance.now() - start).toBeLessThan(1_000);
+  };
+  quick(() => expect(readHelsinki(page)).toHaveLength(80));
+  for (const piece of ["<", "<a", '<a b="', "<a b='<a b=\"", "<!--", "<script>", "<svg>", "<ul>", "</ul>", "<p>"]) quick(() => readBlocks(piece.repeat(400_000 / piece.length)));
 });

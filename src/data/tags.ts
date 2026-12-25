@@ -15,7 +15,7 @@ export interface Reader {
 }
 
 const PIECE = /<(\/?)([a-z][a-z0-9]*)([^>]*)>|[^<]+|</gi;
-const attribute = (all: string, name: string): string => decode(new RegExp(`\\s${name}="([^"]*)"`, "i").exec(all)?.[1] ?? "");
+export const attribute = (all: string, name: string): string => decode(new RegExp(`\\s${name}="([^"]*)"`, "i").exec(all)?.[1] ?? "");
 
 export function readTags(html: string, reader: Reader): void {
   let taking: { name: string; text: string; done: (text: string) => void } | undefined;

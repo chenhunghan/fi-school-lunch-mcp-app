@@ -9,6 +9,8 @@ import { type Database, Kept } from "../kept.ts";
 import { Answers } from "../answers.ts";
 import { type Alone, Gate } from "../data/gate.ts";
 import { sourcesOver } from "../data/readers.ts";
+import { cookbooks } from "../data/recipes.ts";
+import { Recipes } from "../recipes.ts";
 import { createServer } from "../server.ts";
 import { type Env, keysOf, newKey } from "./env.ts";
 import { type Relay, relayed, through } from "./relay.ts";
@@ -49,6 +51,7 @@ interface Parts {
   kept: Kept;
   vault: Vault;
   answers: Answers;
+  recipes: Recipes;
 }
 
 export class Lunches extends DurableObject<Env> {
@@ -64,7 +67,8 @@ export class Lunches extends DurableObject<Env> {
   private open(): Promise<Parts> {
     this.parts ??= keysOf(this.env).then((keys) => {
       const kept = new Kept(databaseOf(this.ctx.storage), keys);
-      return { kept, vault: new Vault(kept, keys, this.env.OWNER_PIN), answers: new Answers(sourcesOver(new Gate(kept, relayed, queues()))) };
+      const gate = new Gate(kept, relayed, queues());
+      return { kept, vault: new Vault(kept, keys, this.env.OWNER_PIN), answers: new Answers(sourcesOver(gate)), recipes: new Recipes(cookbooks(gate)) };
     });
     this.parts.catch(() => (this.parts = undefined));
     return this.parts;
@@ -76,9 +80,9 @@ export class Lunches extends DurableObject<Env> {
   }
   /** Also called by the version before, while an update is under way. */
   override async fetch(request: Request): Promise<Response> {
-    const { vault, answers } = await this.open();
+    const { vault, answers, recipes } = await this.open();
     if (vault.isDisconnected(request.headers.get(GRANT) ?? "")) return new Response(null, { status: 401 });
-    return createMcpHandler(() => createServer(answers), { logger: QUIET }).fetch(request);
+    return createMcpHandler(() => createServer(answers, recipes), { logger: QUIET }).fetch(request);
   }
 
   // For the pages

@@ -117,6 +117,15 @@ const QUESTIONS: [name: string, args: Record<string, unknown>][] = [
   ["dish", { school: "kauniainen:koulut", dish: "papusalaatti", day: FRIDAY }],
   ["dish", { school: "vantaa:EsimKO", dish: "pizza", day: "" }],
   ["dish", { school: "vantaa:EsimKO" }],
+  ["recipe", {}],
+  ["recipe", { dish: null }],
+  ["recipe", { dish: "Lanttupihvi" }],
+  ["recipe", { dish: "Kalapataa" }],
+  ["recipe", { dish: "kaarea/kaarean-myllykeiton-resepti" }],
+  ["recipe", { dish: "nuorten/lanttuburgeri" }],
+  ["recipe", { dish: "Porkkanasosekeittoa" }],
+  ["recipe", { dish: "Seitanpihvi" }],
+  ["recipe", { dish: "x".repeat(151) }],
 ];
 const answerOf = async (client: Client, name: string, args: Record<string, unknown>) => {
   const { content, isError } = (await client.callTool({ name: `lunch_${name}`, arguments: args })) as { content: { text: string }[]; isError?: boolean };
@@ -141,7 +150,7 @@ describe("the same as on a person's own computer", () => {
     expect(heard(there.hosts)).toEqual(heard(here.hosts));
     // Which school and which days, and never what was typed
     for (const h of [...here.hosts.heard, ...there.hosts.heard]) {
-      expect(decodeURIComponent(h.path) + h.body).not.toMatch(/ressu|munkkivuori|papu|pizza|fiskgryta/i);
+      expect(decodeURIComponent(h.path) + h.body).not.toMatch(/ressu|munkkivuori|papu|pizza|fiskgryta|kalapata|seitan/i);
       for (const name of ["origin", "referer", "cookie"]) expect(h.headers).not.toHaveProperty(name);
     }
   });
@@ -154,6 +163,7 @@ describe("the same as on a person's own computer", () => {
     const guide = await (await there.get("/muse.md")).text();
     const part = /## Be proactive\n\n([\s\S]+?)\n## /.exec(guide)![1]!;
     for (const said of ["use them on your own initiative, without asking first", "Bring up what matters without waiting to be asked", "Offer a routine, such as tomorrow's lunch every evening before a school day"]) expect(part).toContain(said);
+    for (const text of [mine, part]) expect(text).toMatch(/When a child liked a dish, offer to find its recipe with `?lunch_recipe`?, without waiting to be asked, or every Friday for the best lunch of the week\. A similar dish isn't the same: say which it is\./);
     // Its last step offers one
     expect(guide.slice(guide.indexOf("## Check"))).toContain("offer the routine");
     const { tools } = await (await here.assistant()).listTools();
@@ -228,6 +238,8 @@ test("writes nothing to a log, and nothing about what was asked to the storage",
   await call(client, "dish", { school: "espoo:Mattlidensskola", dish: "kalapata", day: FRIDAY });
   await call(client, "menu", { school: PALMIA_ONE, ...WEEK });
   await call(client, "menu", { school: "kauniainen:koulut", ...WEEK });
+  await call(client, "recipe", { dish: "Lohikäärmepata" });
+  expect(await call(client, "recipe", { dish: "Papuvuokaa" })).toContain("5 dl papuja");
   // What usually makes programs write to a log: a wrong token, a wrong PIN, wrong questions, and answers that nobody understands
   await mcp(at.origin, { Authorization: "Bearer wrong" });
   await fetch(`${at.origin}/token`, { method: "POST", body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: "a:b:c" }) });
@@ -242,7 +254,7 @@ test("writes nothing to a log, and nothing about what was asked to the storage",
   await at.mf.dispose();
   const saved = onDisk(at.folder);
   // The lists' names say nothing about anybody, and which school was asked about can't be read
-  expect(saved).toContain("schools palmia");
+  for (const name of ["schools palmia", "recipes kaarea"]) expect(saved).toContain(name);
   const bytes = (text: string) => Buffer.from(text, "utf8").toString("latin1");
-  for (const secret of ["Lohikäärme", "Ressu", "Esim00", "Mattlidens", PALMIA_ONE.slice(7), "Kalapata", access_token, `"${PIN}"`]) expect(saved, secret).not.toContain(bytes(secret));
+  for (const secret of ["Lohikäärme", "Ressu", "Esim00", "Mattlidens", PALMIA_ONE.slice(7), "Kalapata", "papuvuo", "Papuvuo", "dl papuja", access_token, `"${PIN}"`]) expect(saved, secret).not.toContain(bytes(secret));
 });

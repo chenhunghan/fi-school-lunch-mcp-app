@@ -44,6 +44,26 @@ What was seen of each on 25 December 2026, with an honest `User-Agent`, without 
 - Diets come as whole words, in Finnish and Swedish. English isn't there.
 - The data can disagree with itself: a salad marked vegan had egg among its allergens.
 
+## Recipes
+
+Four sites with home-size recipes, all plain web pages without a schema.org `Recipe`, read on 25 December 2026 with the honest `User-Agent` and `Accept: */*`. All answered 200. **Not seen:** what they answer to `Accept: text/html`, which the program sends, and whether they answer Cloudflare. A guess: that the addresses, and the ids on Helsinki's page, stay.
+
+| Id | Page | Limit an hour |
+| --- | --- | --- |
+| `hel` | `https://palvelukeskus.hel.fi/fi/ruokapalvelut/suosikkireseptit`, all recipes in one page of 318 KB | 10 |
+| `kaarea` | `https://kaarea.fi/palvelut/ruokapalvelut/koulu-ja-paivakotiruokailu/kouluruokareseptit/`, links to posts of 57 to 60 KB | 20 |
+| `nuorten` | `https://nuorten.hel.fi/tag/suosikkireseptit/`, links to posts of 48 to 51 KB, from 2020 and 2021 | 20 |
+| `espoo` | one recipe, its address in the code: there's no list | 10 |
+
+- **Helsinki:** 41 recipes with 48 lists of ingredients, each with a method. A recipe is an accordion item. Its title is the `h3` with class `accordion-item__header`, whose `id` is the link to it, and a button of class `accordion-item__button--close` ends it. An `h2` outside the items is a section, some for older people's homes and not for schools. Inside, "Resepti (…)" says how many it's for, and any other heading begins a part.
+- **Kaarea:** 7 posts. The recipe begins at the first `h2`, and the line after it says how many it's for ("3 litraa" too). Ingredients can come without a heading, and then an `ol` is the method. Headings such as "Vaihe 1" are within both lists.
+- **Nuorten Helsinki:** 7 posts. The title in the list can be a headline. An `h2` is a part. Two lists of ingredients have no heading: a paragraph of ten lines or of four, right after the part's name.
+- **Headings** are told by their words, whatever the element: a plain `p` as often as an `h3`. In four of Helsinki's recipes an ingredient stands in a `p` within or after the `ul`, so every line until the next heading counts, and none is split at a comma.
+- **How many it's for** is missing in 18 of Helsinki's 41. One section says it for all its recipes in its introduction.
+- **Mistakes on the pages:** a list of ingredients without its chicken, and two methods with steps of another recipe.
+- **Licences:** Helsinki's site says that its texts are under CC BY 4.0, and that pictures may not be used. Kaarea has "© Copyright Kaarea Oy" and no licence. None was found on the pages of Nuorten Helsinki and Espoo. Pictures and captions are left out everywhere.
+- **Few dishes have one:** of 84 main dishes in menus of 7 to 15 January 2027, 4 had a recipe of the same name, endings aside, and 10 more a similar one by our judgement. A looser rule for names gave 35 more pairs, 28 of them wrong, some with meat for a vegan dish.
+
 ## Not in this program
 
 - **Compass Group**, for 17 places in Helsinki by hel.fi's list (updated 13 August 2026): its service answered with an empty menu in the Christmas holiday, so what a menu looks like there wasn't seen.
