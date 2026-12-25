@@ -7,8 +7,9 @@ import { readPage } from "../../src/data/palmia.ts";
 import { addDays, dateOf, type Day, mondayOf, weekday } from "../../src/when.ts";
 import { FOODS, palmiaPage } from "../emulator/kitchens.ts";
 import { helsinkiPage, html } from "../emulator/recipes.ts";
-import { readHelsinki } from "../../src/data/recipes.ts";
+import { cookbooks, readHelsinki, readNuorten } from "../../src/data/recipes.ts";
 import { readBlocks } from "../../src/data/blocks.ts";
+import { Recipes } from "../../src/recipes.ts";
 import { call } from "../support/computer.ts";
 import { server } from "../support/server.ts";
 
@@ -61,7 +62,7 @@ test("Palmia's page, twice as large as the largest seen, is read in a moment", (
   expect(performance.now() - again).toBeLessThan(1_000);
 });
 
-test("a page with recipes, twice as large as the one seen, is read in a moment, and so is one that's meant to be slow", () => {
+test("a page with recipes, twice as large as the one seen, is read in a moment, and so is one that's meant to be slow", async () => {
   const { h, ul } = html;
   const inner = h(3, "Tarvitset") + ul(...Array.from({ length: 60 }, (_, i) => `${i} dl <span class="${"a".repeat(80)}">vettä</span>`)) + h(3, "Toimi näin") + "<p>Keitä.</p>";
   const page = helsinkiPage([{ title: "Suuri viikko", items: Array.from({ length: 80 }, (_, i) => ({ id: `ruoka-${i}`, title: `Ruoka ${i}`, inner })) }]);
@@ -73,4 +74,12 @@ test("a page with recipes, twice as large as the one seen, is read in a moment, 
   };
   quick(() => expect(readHelsinki(page)).toHaveLength(80));
   for (const piece of ["<", "<a", '<a b="', "<a b='<a b=\"", "<!--", "<script>", "<svg>", "<ul>", "</ul>", "<p>"]) quick(() => readBlocks(piece.repeat(400_000 / piece.length)));
+  // Saying it doesn't take long either
+  const parts = `<main>${"<h2>a</h2><p>Ohje</p><p>b</p>".repeat(60_000)}</main>`;
+  const recipe = { id: "x/a", title: "A", ...readNuorten(parts) };
+  const [book] = cookbooks(undefined as never);
+  const recipes = new Recipes([{ ...book!, id: "x", list: async () => ({ at: 0, value: { entries: [{ id: "x/a", title: "A", url: "" }] } }), recipe: async () => ({ at: 0, value: recipe }) }]);
+  const start = performance.now();
+  expect(await recipes.recipe({ dish: "A" })).toContain("too long for one answer");
+  expect(performance.now() - start).toBeLessThan(1_000);
 });

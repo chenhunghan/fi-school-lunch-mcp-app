@@ -51,7 +51,7 @@ Some kitchens publish home-size recipes of their school food. Ask for a dish, or
 | Espoo Catering | 1 | none found |
 
 - **A home version isn't what the school served.** Amounts and maybe ingredients differ, so it says nothing about allergies.
-- **It never opens another dish's recipe.** Without one of that name, your assistant gets all titles. It can offer a similar one, or make up a recipe from the kitchen's ingredients, and is told to say so.
+- **It opens a recipe only by its name,** endings aside, or by the name of one of its parts, and then says that only a part fits. The same name can still be another dish: when the school's dish has codes such as VEG, the answer says that the recipe may not fit them. Without a recipe of that name, your assistant gets all titles. It can offer a similar one, or make up a recipe from the kitchen's ingredients, and is told to say so.
 - **The pages have mistakes:** of those we read, one list lacked its main ingredient, and two methods had steps of another recipe.
 - You see one recipe at a time, whole, with its source and link. None is copied into this repository.
 

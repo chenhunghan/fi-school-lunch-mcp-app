@@ -59,6 +59,7 @@ Four sites with home-size recipes, all plain web pages without a schema.org `Rec
 - **Kaarea:** 7 posts. The recipe begins at the first `h2`, and the line after it says how many it's for ("3 litraa" too). Ingredients can come without a heading, and then an `ol` is the method. Headings such as "Vaihe 1" are within both lists.
 - **Nuorten Helsinki:** 7 posts. The title in the list can be a headline. An `h2` is a part. Two lists of ingredients have no heading: a paragraph of ten lines or of four, right after the part's name.
 - **Headings** are told by their words, whatever the element: a plain `p` as often as an `h3`. In four of Helsinki's recipes an ingredient stands in a `p` within or after the `ul`, so every line until the next heading counts, and none is split at a comma.
+- The ids on Helsinki's page were all different. Two alike would get numbers. An item without its closing button, a list or post without its closing `article` or `main`, or a letter that got lost (U+FFFD) is a failure.
 - **How many it's for** is missing in 18 of Helsinki's 41. One section says it for all its recipes in its introduction.
 - **Mistakes on the pages:** a list of ingredients without its chicken, and two methods with steps of another recipe.
 - **Licences:** Helsinki's site says that its texts are under CC BY 4.0, and that pictures may not be used. Kaarea has "© Copyright Kaarea Oy" and no licence. None was found on the pages of Nuorten Helsinki and Espoo. Pictures and captions are left out everywhere.

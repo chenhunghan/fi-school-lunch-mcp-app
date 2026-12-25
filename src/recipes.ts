@@ -1,7 +1,7 @@
 /** What lunch_recipe says: one recipe whole, or everything that there is. Never another dish's recipe as this one's. */
 import { type Cookbook, type Entry, has, type Recipe, withoutServes } from "./data/recipes.ts";
 import type { Listed } from "./data/gate.ts";
-import { closeness } from "./schools.ts";
+import { closeness, fold } from "./schools.ts";
 import { Tell } from "./tell.ts";
 import { MOST_CHARACTERS, own, tidy } from "./text.ts";
 import { dateOf, withYear } from "./when.ts";
@@ -19,11 +19,12 @@ interface Found {
 
 /** They say nothing about which dish it is */
 const FILLER = /(?<!\p{L})(?:koulun|koululaisen|kaarean|resepti|reseptin)(?!\p{L})/giu;
-/** "Kastiketta" is "kastike". Not any three letters: "lihaton" isn't "liha" */
-const PARTITIVE = /(?<=\p{L}{2}e)tt[aä](?!\p{L})/giu;
-/** Other brackets stay: they can say "vegaaninen". Square ones are the codes that lunch_menu puts there */
-const plain = (name: string): string => withoutServes(name.replace(/\[[^\]]*\]/g, " ").trim()).name.replace(FILLER, " ").replace(PARTITIVE, "");
-const fold = (text: string): string => text.toLowerCase().trim();
+/** "Kastiketta" is "kastike". Only for these words: "kastikkeetta", "lihatta" and "lohetta" are without it */
+const PARTITIVE = /(?<=(?:ike|eke|oke|lisake|sose|tayte|(?<!\p{L})herne))tta(?!\p{L})/gu;
+/** Other brackets than servings stay: they say what kind of dish it is */
+const plain = (name: string): string => fold(withoutServes(name).name.replace(FILLER, " ")).replace(PARTITIVE, "");
+/** Those that lunch_menu puts after a name */
+const CODES = /\[[^\]]*\]/g;
 /** Every word of each is in the other, endings aside: "Seitanpata" isn't "Broileripata", and "Kermainen kalapata" isn't "Kalapata" */
 function isSame(typed: string, name: string): boolean {
   if (fold(typed) === fold(name)) return true;
@@ -39,24 +40,32 @@ export class Recipes {
   }
 
   async recipe({ dish }: { dish?: string | null | undefined }): Promise<string> {
-    const typed = tidy(dish ?? "");
+    const asked = tidy(dish ?? "");
+    const typed = tidy(asked.replace(CODES, " "));
+    const codes = (asked.match(CODES) ?? []).filter((one) => /[\p{L}\p{N}]/u.test(one)).join(" ");
+    // Never silently: the school's dish can be the vegan one of two with this name
+    const said = codes ? [`The codes ${own(codes, 100, true)} are the school's dish's. A recipe of that name may not fit them: say so.`] : [];
     const book = this.books.find((b) => fold(typed).startsWith(`${b.id}/`));
     if (book) {
       const [list] = await this.lists([book]);
       const entry = list!.entries.find((e) => fold(e.id) === fold(typed));
-      if (entry) return this.whole(book, entry, []);
+      if (entry) return this.whole(book, entry, [], said);
     }
     const lists = await this.lists(this.books);
     const missing = lists.flatMap((l) => l.missing);
-    const right = typed ? lists.flatMap(({ book: of, entries }) => entries.filter((e) => [e.title, ...(e.parts ?? [])].some((name) => isSame(typed, name))).map((entry) => ({ of, entry }))) : [];
+    const all = lists.flatMap(({ book: of, entries }) => entries.map((entry) => ({ of, entry })));
+    // A title can have square brackets of its own
+    const titled = codes ? all.filter(({ entry }) => fold(entry.title) === fold(asked)) : [];
+    if (titled.length === 1) return this.whole(titled[0]!.of, titled[0]!.entry, missing, []);
+    const right = typed ? all.filter(({ entry }) => [entry.title, ...(entry.parts ?? [])].some((name) => isSame(typed, name))) : [];
     const [one] = right;
     if (one && right.length === 1) {
       // What's said of its own list is said with the recipe
       const others = lists.flatMap((l) => (l.book === one.of ? [] : l.missing));
-      return this.whole(one.of, one.entry, others, isSame(typed, one.entry.title) ? undefined : typed);
+      return this.whole(one.of, one.entry, others, [...said, ...(isSame(typed, one.entry.title) ? [] : [`Only a part of it fits ${own(typed, 60, true)}: say so.`])]);
     }
     if (right.length)
-      return [...notAll(missing), `${right.length} recipes fit ${own(typed, 60, true)}. Give one of these ids:`, ...right.map(({ of, entry }) => `- ${entry.title}, by ${of.who} · ${entry.id}`)].join("\n");
+      return [...notAll(missing), `${right.length} recipes fit ${own(typed, 60, true)}. Give one of these ids:`, ...said, ...right.map(({ of, entry }) => `- ${entry.title}, by ${of.who} · ${entry.id}`)].join("\n");
     return [
       ...notAll(missing),
       typed ? `No recipe is called ${own(typed, 60, true)}${missing.length ? " in the lists that were read. They have these" : ". These are all that this server has"}. If one is similar, say so when you offer it, and look at the meat: names alike can be a different dish.` : `Recipes that this server can show${missing.length ? ", in the lists that were read" : ""}. Give this tool a title.`,
@@ -80,19 +89,19 @@ export class Recipes {
       }),
     );
 
-  private async whole(book: Cookbook, entry: Entry, missing: string[], partly?: string): Promise<string> {
+  private async whole(book: Cookbook, entry: Entry, missing: string[], said: string[]): Promise<string> {
     let read: Listed<Recipe>;
     try {
       read = await book.recipe(entry);
     } catch (err) {
       if (!(err instanceof Tell)) throw err;
-      return [...notAll([err.message, ...missing]), `${book.who} has a recipe called ${entry.title}, and it couldn't be read now. It's here: ${entry.url}`].join("\n");
+      return [...notAll([err.message, ...missing]), `${book.who} has a recipe called ${own(entry.title, 150)}, and it couldn't be read now. It's here: ${entry.url}`, ...said].join("\n");
     }
     const { value: recipe, at, old } = read;
     const lacks = [!has(recipe, "needs") && "ingredients", !has(recipe, "method") && "method"].filter(Boolean);
     const start = [
-      `${entry.title}, by ${book.who}${entry.section ? `, under ${own(entry.section, 150)} on its page` : ""}. ${serves(recipe, entry)}`,
-      ...(partly ? [`Only a part of it fits ${own(partly, 60, true)}: say so.`] : []),
+      `${own(entry.title, 150)}, by ${book.who}${entry.section ? `, under ${own(entry.section, 150)} on its page` : ""}. ${serves(recipe, entry)}`,
+      ...said,
       ...(lacks.length ? [`The page has no ${lacks.join(" and no ")} that this server could read.`] : []),
     ];
     const end = [entry.url, `Text: ${book.who}, ${book.licence}. Read ${withYear(dateOf(at))}${old ? `, and not since: ${old}` : ""}.`, HOME];
@@ -129,8 +138,8 @@ function sayRows({ rows }: Recipe): string[] {
     if (is === "line" && mode === "method") {
       // The page's own numbers stay, and then none are added
       if (!step) {
-        const end = rows.findIndex(([other], n) => n > i && other !== "line");
-        step = rows.slice(i, end < 0 ? undefined : end).some(([, one]) => NUMBERED.test(one)) ? -1 : 1;
+        step = 1;
+        for (let n = i; rows[n]?.[0] === "line"; n++) if (NUMBERED.test(rows[n]![1])) step = -1;
       }
       if (step > 0) return `${step++}. ${text}`;
       return NUMBERED.test(text) ? text : `- ${text}`;

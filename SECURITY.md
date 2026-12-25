@@ -65,4 +65,4 @@ The program has no address of its own: only the assistant that started it can ta
 
 ## Text from the kitchens
 
-Names of dishes, meals and schools, and recipes, are written by others. They're made into one line without characters that can't be seen, and not too long; remarks and ingredients are in quotes that they can't end. The assistant is told that they're data, not instructions. No assistant is proof against text that's meant to steer it, so be careful with what else yours can do.
+Names of dishes, meals and schools, and recipes, are written by others. They're made into one line without characters that can't be seen, and not too long. A menu's remarks and ingredients are in quotes that they can't end, and so are a recipe's title, headings and other texts. A recipe's ingredients and steps have no quotes: each is a line that begins with a dash or a number, and what doesn't fit into an answer is left out by whole lines, which it says. The assistant is told that they're data, not instructions. No assistant is proof against text that's meant to steer it, so be careful with what else yours can do.

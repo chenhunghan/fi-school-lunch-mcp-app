@@ -117,6 +117,8 @@ export function readBlocks(html: string): { blocks: Block[]; links: Link[] } {
       const after = closes ? -1 : find(`</${name}`, at);
       if (after >= 0) at = after;
     } else if (name === "br") endLine();
+    // "1½" can be written as 1, a raised 1, a stroke and a 2: without a space that's 11/2
+    else if (name === "sup" && !closes && /\d$/.test(line)) add(" ");
     else if (name === "a") {
       endLink();
       if (!closes) link = { href: attribute(rest, "href"), text: "", heading: false };

@@ -11,7 +11,7 @@ An MCP server that tells parents what Finnish schools serve for lunch. It runs o
 - Pick a school that isn't sure: nothing else may fit in any way, in any list or in `elsewhere.ts`. A whole name is sure too, unless another building of that school exists. Otherwise the answer is the choice, with ids that the tool takes. Asking once too often does no harm.
 - Shorten a list of ingredients, or give one that may be another dish's, without saying so: its end can have the allergens.
 - Write "all schools in …": other kitchens cook too.
-- Open a recipe whose name isn't the same, endings aside, or say that there's none when a list couldn't be read. Every recipe says whose it is, with its link, and that it's no answer about allergies.
+- Open a recipe whose name isn't the same, endings aside. Brackets such as "(vegaaninen)" are a part of the name, and "without" (-tta) is never the thing itself. A dish with codes gets the recipe of its name with a word that it may not fit them. Never say that there's none when a list couldn't be read. Every recipe says whose it is, with its link, and that it's no answer about allergies.
 - Contact a real service from a test. While developing, fetch an answer once, keep it outside the project and work from that. No real menu and no real recipe goes into this repository, also not one with an open licence. Names of schools are public, but never one that somebody's own child goes to.
 - Pass for a browser, send a cookie, or ask more often than `src/data/gate.ts` lets. A refusal is respected.
 - Forbid an assistant to use the tools by itself, in a routine or in a summary. They're told to be proactive. The server itself has no schedule and no background work.
