@@ -156,11 +156,12 @@ export class Gate {
       const away = this.kept.get<{ why: string }>(`away ${id}`);
       if (away) throw new Tell(away.why);
     }
-    const allowed = this.kept.allow({ what: `asked ${host.id}`, most: host.most, ms: HOUR });
+    const count = () => this.kept.allow({ what: `asked ${host.id}`, most: host.most, ms: HOUR });
+    const allowed = count();
     if (!allowed.ok) throw new Tell(`${host.name} has been asked ${host.most} times in the last hour, the most this server does. It can go on after ${this.after(allowed.waitMs)}.`);
     let answer: Answer;
     try {
-      answer = await this.send(url, LIMITS, body, accept);
+      answer = await this.send(url, { ...LIMITS, again: () => count().ok }, body, accept);
     } catch (err) {
       if (err instanceof NoAnswer) throw this.failed(extra ? question : kitchen, "didn't answer");
       throw err;
