@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/chenhunghan/fi-school-lunch-mcp-app/compare/fi-school-lunch-mcp-app-v0.2.0...fi-school-lunch-mcp-app-v0.2.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* a lost connection never asks a kitchen twice ([#4](https://github.com/chenhunghan/fi-school-lunch-mcp-app/issues/4)) ([84aa2ef](https://github.com/chenhunghan/fi-school-lunch-mcp-app/commit/84aa2ef51b1cf4999ae68e84a949af893e227cc1))
+
 ## [0.2.0](https://github.com/chenhunghan/fi-school-lunch-mcp-app/compare/fi-school-lunch-mcp-app-v0.1.0...fi-school-lunch-mcp-app-v0.2.0) (2026-12-25)
 
 
