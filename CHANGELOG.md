@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/chenhunghan/fi-school-lunch-mcp-app/compare/fi-school-lunch-mcp-app-v0.2.1...fi-school-lunch-mcp-app-v0.2.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* the page to allow an assistant no longer says that nothing is kept ([#6](https://github.com/chenhunghan/fi-school-lunch-mcp-app/issues/6)) ([d4f5161](https://github.com/chenhunghan/fi-school-lunch-mcp-app/commit/d4f5161389fc60e078b395c696b580372f0221ee))
+
 ## [0.2.1](https://github.com/chenhunghan/fi-school-lunch-mcp-app/compare/fi-school-lunch-mcp-app-v0.2.0...fi-school-lunch-mcp-app-v0.2.1) (2026-12-25)
 
 
