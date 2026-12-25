@@ -1,0 +1,61 @@
+# Instructions for agents
+
+An MCP server that tells parents what Finnish schools serve for lunch. It runs on the person's own computer, or in their own Cloudflare account, with the same tools and answers. It only reads. Keep it small. Ask the maintainer before changing a rule.
+
+## Never
+
+- Judge a dish: no "safe", "suitable" or "free of", no filter by diet, no tool that takes a diet or an allergy. A missing code means that the kitchen didn't mark it, and every menu says so.
+- Explain a code from its letter, or with another kitchen's or language's legend. An unknown one is "meaning not known".
+- Let a failure look like a day without lunch. A kitchen that failed, changed its form or was read in part is named first in the answer.
+- Say that a day without a menu is a holiday, or that it isn't published yet: the kitchens don't say which.
+- Pick a school that isn't sure: nothing else may fit in any way, in any list or in `elsewhere.ts`. A whole name is sure too, unless another building of that school exists. Otherwise the answer is the choice, with ids that the tool takes. Asking once too often does no harm.
+- Shorten a list of ingredients, or give one that may be another dish's, without saying so: its end can have the allergens.
+- Write "all schools in …": other kitchens cook too.
+- Contact a real service from a test. While developing, fetch an answer once, keep it outside the project and work from that. No real menu goes into this repository. Names of schools are public, but never one that somebody's own child goes to.
+- Pass for a browser, send a cookie, or ask more often than `src/data/gate.ts` lets. A refusal is respected.
+- Forbid an assistant to use the tools by itself, in a routine or in a summary. They're told to be proactive. The server itself has no schedule and no background work.
+- Tell anyone to run `npx fi-school-lunch-mcp-app`: the name on npm isn't ours.
+
+## How it's built
+
+Shared by both versions:
+
+- `src/data/source.ts`: what every kitchen's reader is to the rest. `readers.ts`: all of them.
+- `src/data/aromi.ts`: Helsinki, Espoo and Vantaa, one reader and a table of three. `palmia.ts`, with `tags.ts` for its HTML. `mealdoo.ts`: Kauniainen. What was seen of them: `docs/sources.md`.
+- `src/data/elsewhere.ts`: schools whose kitchen isn't here. The only list kept by hand, and it can only say "not here".
+- `src/data/gate.ts`: the only way to a service: limits, pauses after a failure, what's kept and for how long. A no is for the whole host. Silence and 5xx for a list or menu are for one kitchen on it. Any other failure, and every one of an `extra` (codes, ingredients), is for that question only. `send.ts` sends.
+- `src/schools.ts`: finding a school, with Finnish endings. `src/when.ts`: days and times in Finland. `src/text.ts`: others' texts made safe.
+- `src/answers.ts`: what the tools say. `src/server.ts`: the tools and the instructions for assistants.
+- `src/kept.ts`: what's remembered: values by name, each until its time, in SQLite. Synchronous, so nothing comes between reading and writing. A name that shows a school goes through `named()`.
+
+On a computer, `src/local`: `index.ts` is the command, one process for each assistant. They share a folder (`files.ts`), and one lock for each host lets one at a time ask it.
+
+On Cloudflare, `src/worker`:
+
+- `index.ts`: OAuth, limits, and which page. It passes an assistant's request on to one Durable Object, `object.ts`, which does everything else.
+- `relay.ts`: where requests for the menus leave from: the Worker's `fetch` handler, which `placement` runs in Finland. It doesn't apply to Durable Objects, so the object decides what's asked and when, has the handler send it, and reads the answer itself: the handler has little computing time. Every call that may ask a kitchen goes through `visit()`. It carries POSTs too, and may send one again after the handler was lost: they only read. A change of anything would need another way. It's not a way around a refusal.
+- `vault.ts`: wrong PINs and disconnected assistants. `keys.ts`: sealing and signing.
+- `words.ts`: every text on the pages, in English and Finnish.
+- `wrangler.jsonc`: people's copies get resource ids written into it. Never rename a binding, the class or the objects "owner" and "keyring", and only add migrations.
+- `docs/update-fi-school-lunch-mcp-app.yml` is the update workflow for people's copies, which don't get `.github/`. The one in `.github/workflows` is the same file. A copy's workflow can't update itself, so its logic is in `scripts/merge-wrangler.mjs`.
+- No script named `build`: Cloudflare would run it before each deploy.
+
+## Adding a kitchen
+
+1. Write in `docs/sources.md` what was seen: address, size, fields, how far ahead, what its robots.txt and terms say.
+2. Imitate it in `test/emulator`, with invented dishes in the shape that was seen, and write the test first.
+3. `src/data/<name>.ts`: a class that is a `Source`. Ask through `gate.ask`, keep through `gate.keep`. An answer that it can't use throws inside `gate.ask`'s reader, dishes that can't be read are counted in `lost`, a day that can't is `unread`, and when its date isn't known, `undated`.
+4. One line in `readers.ts`, and its host in `HOSTS` in `gate.ts`, so that a reset waits for it.
+
+## Work
+
+- `npm run check`, `npm run lint`, `npm test`, `npm run build:local`, `npm run build:check` (the Worker's bundle and its size). `npx playwright install chromium` once.
+- `PAGES_OUT=file` saves the pages that the tests see.
+- Three tools. Whatever a tool says must be the same in both versions: `test/worker/assistants.test.ts` asks both.
+- Answers are short: a day about 900 characters, a week under 3,000, never over 8,000. What's missing comes first, what a missing code means last, and both stay when an answer is shortened. A menu is shortened by whole days, which are named.
+- Tests stay on this computer (`test/support/offline.mjs` for Node.js, `--host-resolver-rules` for the browser), and wait for a result, not for a time.
+- Each rule has a test that fails without it.
+- Pages: one question, few words, English and Finnish, WCAG 2.2 AA.
+- A pressed button says that its answer is on its way (`BUSY_SCRIPT` in `src/worker/html.ts`, on every page with a form). Every form must work without the script.
+- Exact versions in package.json, the newest MCP SDK, few packages.
+- Comments only for a why that isn't obvious. Conventional commits: release-please makes the releases from them.

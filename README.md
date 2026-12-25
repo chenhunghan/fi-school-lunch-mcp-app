@@ -1,0 +1,130 @@
+# fi-school-lunch-mcp-app: what's for lunch at school in Finland
+
+Ask Claude, ChatGPT, Muse or another AI assistant what your child gets for lunch at school. For example:
+
+- What's for lunch tomorrow at Ressun peruskoulu?
+- What's on this week's menu, and is there a day with fish?
+- What's in Wednesday's soup?
+- What do the codes M, G and KM mean on that menu?
+- Every evening before a school day, tell me tomorrow's lunch.
+
+Suomeksi: kysy tekoälyavustajalta, mitä koulussa on ruokana huomenna tai tällä viikolla, ja mitä ruoassa on. Voit kysyä suomeksi. Epävirallinen: kaupungit tai keittiöt eivät ole tehneet tätä.
+
+> **Unofficial.** No city, school or kitchen made, checked or approved it.
+
+> **Not for allergies.** Kitchens leave codes out, make mistakes, and change recipes. This shows what they wrote, and never says that a dish is safe. Ask the school's kitchen.
+
+## Which schools
+
+| Where | Whose kitchen | How far ahead |
+| --- | --- | --- |
+| Helsinki, Espoo, Vantaa | the city's own | some weeks |
+| Helsinki, Espoo, Vantaa, Hämeenlinna, Järvenpää, Riihimäki | Palmia, for some schools | this week and next week |
+| Kauniainen | the city's own, one menu for all its schools | this week and next week |
+
+**Not in it:** in Helsinki the schools where Compass Group cooks (17 places) and Konepajan lukio and parts of Stadin AO, where Sodexo does. Ask for one of those, and you get a link to that kitchen's own page. Other kitchens and other towns aren't in it either.
+
+An answer looks like this (the dishes are invented):
+
+> Mallikylän koulu, upper classes, Vantaa.
+>
+> Friday 8 January 2027
+> Kasvislounas: Linssipata [L, M, G, KM, VEG, S] · Salaatti
+> Lounas: Kalapata [L, G, KM, S] · Salaatti
+>
+> In Vantaa's menus a code names a diet that the kitchen marks the dish for: L = Laktoositon, M = Maidoton, …
+
+The dishes keep their own names, in Finnish or Swedish, and your assistant can say what they mean. The same letter means something else in another city, so each answer explains its own.
+
+**It can't tell a holiday** from a menu that isn't published yet: the kitchens don't say which. It says so, and when the next lunch is.
+
+## Two ways to run it
+
+Both do the same, and are free.
+
+| | [On Cloudflare](#on-cloudflare) | [On your own computer](#on-your-own-computer) |
+| --- | --- | --- |
+| Works with | any assistant, also on your phone and the web | assistants on that computer |
+| Works while | always | the computer is on |
+| You need | a Cloudflare and a GitHub account | [Node.js](https://nodejs.org) 22.19 or newer |
+
+## On Cloudflare
+
+You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a free [GitHub](https://github.com/signup) account. Cloudflare puts your own copy of this program on GitHub, and runs your server from it.
+
+Not known yet: whether every kitchen's service answers a server on Cloudflare. If one doesn't, the answer says so, and that kitchen's menus work on your own computer only.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/chenhunghan/fi-school-lunch-mcp-app)
+
+1. Press **Deploy to Cloudflare**, log in, and connect GitHub when it asks. Tick **Create private Git repository**.
+2. Enter **OWNER_PIN**: a new PIN that only you know, at least 6 characters. Leave everything else as it is, and press **Deploy**.
+3. Open your server's address, `https://fi-school-lunch-mcp-app.<you>.workers.dev`. It shows how to add it to your assistant.
+4. On the same page, open **Settings**, then **Updates**, and follow the steps.
+
+Never type your PIN into a chat: your server asks for it on its own page.
+
+### Updates
+
+Your copy looks for a new version every day, and Cloudflare then updates your server. Your PIN and assistants stay. To update at once: your copy on GitHub, then *Actions* → **Update fi-school-lunch-mcp-app** → *Run workflow*.
+
+Whoever controls this repository can then change what your server does. Turn updates on only if you trust that. Without them your server stays as it is, also when a kitchen changes its pages and it stops working.
+
+### Removing it
+
+1. In Cloudflare, open the Worker's **Bindings**, and note the name of the KV namespace behind `OAUTH_KV`. It holds which assistants are connected.
+2. Delete the Worker, and then that namespace, under **Storage & databases → KV**: it isn't deleted with the Worker.
+3. Delete your copy on GitHub.
+
+## On your own computer
+
+For assistants that run on that computer, such as Claude Code and Claude Desktop. It isn't on npm, so you build it yourself, with [Git](https://git-scm.com) and Node.js:
+
+```sh
+git clone https://github.com/chenhunghan/fi-school-lunch-mcp-app.git
+cd fi-school-lunch-mcp-app
+npm ci && npm run build:local
+```
+
+For Claude Code, then run this in the same folder:
+
+```sh
+claude mcp add --scope user lunch -- node "$PWD/dist/index.js"
+```
+
+For another assistant, add a local (stdio) MCP server there, with the command `node` and the full path of `dist/index.js`.
+
+**To update,** run `git pull && npm ci && npm run build:local` in the folder, and restart your assistant.
+
+**To delete it,** run `node dist/index.js reset` in the folder, which deletes what it kept. Then remove the server from your assistant, and delete the folder.
+
+## Who learns what
+
+- **The kitchen's service learns which school** and which days somebody asks about, and nothing about who asks or why.
+- **The server doesn't remember your school or your child's diet.** Your assistant does. Menus that it read are kept for a few hours, on Cloudflare encrypted. There's no log.
+- **The server does nothing by itself.** It asks only when your assistant does, and that can be a routine you've set up.
+- **The company behind your assistant sees everything** you ask and the answers.
+
+Details: [SECURITY.md](SECURITY.md).
+
+## When something is wrong
+
+- **"NOT ALL"**: a kitchen didn't answer, or a part of its data couldn't be read. The rest is there. Ask again in a few minutes.
+- **It asks which school**, though you gave a name: several schools or buildings fit it. Your assistant can remember the one you choose.
+- **A school isn't found**: try only the beginning of its name. Another kitchen may cook there.
+- **It's on the menu, but something else was served**: kitchens change plans. This shows what they published, up to 3 hours old.
+- **You forgot your PIN**: in Cloudflare, open your Worker, then *Settings* → *Variables and Secrets*, and change `OWNER_PIN`.
+
+## Development
+
+```sh
+npm ci
+npx playwright install chromium
+npm run check && npm run lint && npm test
+npm run dev                    # the Worker on this computer; put OWNER_PIN in .dev.vars first
+```
+
+The tests never reach the real services: [test/emulator](test/emulator) imitates them, with invented dishes. [AGENTS.md](AGENTS.md) says how the program is built, and [docs/sources.md](docs/sources.md) what was seen of each kitchen's service.
+
+## Licence
+
+The program: [MIT](LICENSE). The menus belong to the kitchens. We found no licence for them, and no terms that forbid reading them like this. The program reads the addresses that the kitchens' own public pages use, when an assistant asks, a few requests at a time, and says where a menu is from. Those addresses can change without notice. Whether you want to use it is your decision.
