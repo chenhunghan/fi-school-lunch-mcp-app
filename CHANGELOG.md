@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/chenhunghan/fi-school-lunch-mcp-app/compare/fi-school-lunch-mcp-app-v0.2.2...fi-school-lunch-mcp-app-v0.2.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* list each release in the official MCP registry ([#8](https://github.com/chenhunghan/fi-school-lunch-mcp-app/issues/8)) ([5f99127](https://github.com/chenhunghan/fi-school-lunch-mcp-app/commit/5f991278c4f962e85865cb596c96afb27f86980b))
+
 ## [0.2.2](https://github.com/chenhunghan/fi-school-lunch-mcp-app/compare/fi-school-lunch-mcp-app-v0.2.1...fi-school-lunch-mcp-app-v0.2.2) (2026-12-25)
 
 
