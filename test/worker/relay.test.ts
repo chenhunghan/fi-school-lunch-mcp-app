@@ -1,11 +1,12 @@
 /** Requests for the menus leave from the Worker's `fetch` handler, which is in Finland, and not from the object. */
+import { request } from "node:http";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { type Alone, Gate, HOSTS, HOUR } from "../../src/data/gate.ts";
 import { NoAnswer } from "../../src/data/send.ts";
 import { type Relay, relayed, through } from "../../src/worker/relay.ts";
 import { call } from "../support/computer.ts";
 import { server } from "../support/server.ts";
-import { memory } from "../support/setup.ts";
+import { memory, until } from "../support/setup.ts";
 
 vi.mock("cloudflare:workers", () => ({ waitUntil: () => undefined }));
 afterEach(() => {
@@ -14,7 +15,7 @@ afterEach(() => {
 });
 
 const PAGE = "https://aromi.hel.fi/a";
-const LIMITS = { ms: 20_000, bytes: 1000 };
+const LIMITS = { ms: 20_000, bytes: 1000, again: () => true };
 const gone = () => Promise.reject(new Error("The handler is gone"));
 /** As Cloudflare gives it to the object */
 function given(send: Relay) {
@@ -22,6 +23,8 @@ function given(send: Relay) {
   const given = vi.fn();
   return { letGo, given, relay: Object.assign((...r: Parameters<Relay>) => send(...r), { [Symbol.dispose]: given, dup: () => Object.assign((...r: Parameters<Relay>) => send(...r), { [Symbol.dispose]: letGo }) }) as Relay };
 }
+/** An answer that breaks off after its first bytes */
+const broken = (status = 200) => new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode("ha")), c.error(new Error("gone"))) }), { status });
 const by = (send: Relay, run: () => Promise<{ body: string }>) => through(given(send).relay, async () => new Response((await run()).body)).then((r) => r.text());
 const urls = (at: Awaited<ReturnType<typeof server>>) => at.hosts.heard.map((h) => `${h.method} https://${h.host}${h.path}`).sort();
 
@@ -44,6 +47,31 @@ describe("on the built server", () => {
     expect(at.logs).toHaveLength(5);
     expect(at.hosts.heard.slice(5).some((h) => h.method === "POST")).toBe(true);
     expect(urls(at)).toEqual(urls(other));
+  });
+
+  test.each([
+    ["schools", { name: "Ylästö" }, /VantaaAromieMenus.*GetPageInfo/, "vantaa:EsimKO"],
+    ["menu", { school: "vantaa:EsimKO" }, /RestaurantMeals/, "Linssipata"],
+    ["recipe", { dish: "Papuvuoka" }, /kouluruokareseptit/, "5 dl papuja"],
+    ["recipe", { dish: "Papuvuoka" }, /papuvuoan/, "5 dl papuja"],
+  ] as const)("an assistant that hangs up during lunch_%s %j doesn't make %s asked for twice", async (name, args, slow, found) => {
+    const at = await server({ lasts: Infinity });
+    const { access_token } = await at.connect();
+    let go = (): void => undefined;
+    const held = new Promise<undefined>((resolve) => (go = () => resolve(undefined)));
+    at.hosts.instead = (h) => (slow.test(h.path) ? held : undefined);
+    // The token is for the server's usual address
+    const headers = { Host: new URL(at.origin).host, Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
+    const left = request(new URL("/mcp", await at.direct()).href, { method: "POST", headers }).on("error", () => undefined);
+    left.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: `lunch_${name}`, arguments: args } }));
+    await until("the service to be asked", () => at.hosts.heard.some((h) => slow.test(h.path)));
+    left.socket!.resetAndDestroy();
+    // Long enough for the server to notice
+    await new Promise((r) => setTimeout(r, 300));
+    const second = call(await at.assistant(access_token), name, args);
+    go();
+    expect(await second).toContain(found);
+    expect(new Set(urls(at)).size).toBe(at.hosts.heard.length);
   });
 
   test("the version before can still ask while an update is under way", async () => {
@@ -82,7 +110,6 @@ describe("the relay", () => {
   test("an answer that breaks off with its handler is asked for again, once", async () => {
     const direct = vi.fn(async () => new Response("whole"));
     vi.stubGlobal("fetch", direct);
-    const broken = () => new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode("ha")), c.error(new Error("gone"))) }));
     let there = true;
     const relay: Relay = async (url) => {
       if (url) return broken();
@@ -93,6 +120,34 @@ describe("the relay", () => {
     expect(direct).not.toHaveBeenCalled();
     there = false;
     expect(await by(relay, () => relayed(PAGE, LIMITS))).toBe("whole");
+    expect(direct).toHaveBeenCalledOnce();
+  });
+
+  test.each([403, 429])("a %i whose page was lost with the handler is still a no, and nothing is asked again", async (status) => {
+    const direct = vi.fn(async () => Response.json([]));
+    vi.stubGlobal("fetch", direct);
+    const gate = new Gate(memory().kept, relayed, (_, run) => run());
+    const kitchen = { ...HOSTS.kaarea, host: HOSTS.kaarea };
+    const handler = vi.fn(async (url?: string) => (url ? broken(status) : gone()));
+    for (let i = 0; i < 2; i++) await expect(by(handler, () => gate.askPage(kitchen, PAGE, (body) => ({ body })))).rejects.toThrow("Kaarea turned this server's request away.");
+    expect(handler).toHaveBeenCalledOnce();
+    expect(direct).not.toHaveBeenCalled();
+  });
+
+  test("what's asked for again counts, and the limit holds for it too", async () => {
+    const direct = vi.fn(async () => Response.json("from the object"));
+    vi.stubGlobal("fetch", direct);
+    const { kept } = memory();
+    const gate = new Gate(kept, relayed, (_, run) => run());
+    const kitchen = { ...HOSTS.kaarea, host: HOSTS.kaarea };
+    const ask = () => by(gone, () => gate.ask(kitchen, PAGE, (body) => ({ body: String(body) })));
+    expect(await ask()).toBe("from the object");
+    const limit = { what: "asked kaarea", most: HOSTS.kaarea.most, ms: HOUR };
+    let left = 0;
+    while (left < HOSTS.kaarea.most - 3 && kept.allow(limit).ok) left++;
+    expect(left).toBe(HOSTS.kaarea.most - 3);
+    // Only one more is allowed, and that one is lost
+    await expect(ask()).rejects.toThrow("Kaarea didn't answer.");
     expect(direct).toHaveBeenCalledOnce();
   });
 
@@ -167,6 +222,22 @@ describe("the relay", () => {
       await endless.body!.cancel();
       expect(left.letGo).toHaveBeenCalledOnce();
     }
+
+    // … but not before what's on its way is there
+    vi.stubGlobal("fetch", async () => new Response("from the object"));
+    let arrive = () => {};
+    const busy = given(() => new Promise((resolve) => (arrive = () => resolve(new Response("from the handler")))));
+    let work: Promise<string[]> | undefined;
+    const answered = await through(busy.relay, async () => {
+      work = (async () => [(await relayed(PAGE, LIMITS)).body, (await relayed(PAGE, LIMITS)).body])();
+      return new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(3)) }));
+    });
+    await answered.body!.cancel();
+    expect(busy.letGo).not.toHaveBeenCalled();
+    arrive();
+    // The next one has no handler any more
+    expect(await work).toEqual(["from the handler", "from the object"]);
+    expect(busy.letGo).toHaveBeenCalledOnce();
 
     const other = given(async () => undefined);
     await through(other.relay, async () => new Response(null, { status: 202 }));

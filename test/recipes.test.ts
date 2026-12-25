@@ -422,6 +422,13 @@ describe("when a page fails", () => {
     for (const read of [readKaarea, readNuorten]) expect(() => read(kaareaPost("<h2>Uutinen</h2>") + nuortenPost("<h2>Uutinen</h2>"))).toThrow();
   });
 
+  test("a list without a recipe is a failure too, and not a page without recipes", async () => {
+    const { recipes, hosts } = await program(THURSDAY);
+    hosts.instead = (heard) => ([KAAREA, NUORTEN].includes(heard.host) ? { body: '<main><article><h2>Reseptit</h2><a href="/muuta/">Muuta</a></article></main>' } : undefined);
+    const text = await recipes.recipe({});
+    for (const who of ["Kaarea", "Nuorten Helsinki"]) expect(text.split("\n")[0]).toContain(`${who} answered in a form that this server doesn't know`);
+  });
+
   test("all of them down: each is named, a menu works, and only Espoo's title is left", async () => {
     const { recipes, answers, hosts } = await program(THURSDAY);
     hosts.instead = (heard) => (/palvelukeskus|kaarea|nuorten|espoo\.fi/.test(heard.host) ? { status: 503 } : undefined);

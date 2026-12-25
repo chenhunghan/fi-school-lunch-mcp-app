@@ -31,27 +31,57 @@ export function visit<T>(env: Env, call: (object: ReturnType<typeof mine>, relay
   return call(mine(env), Object.assign(relay, { [Symbol.dispose]: letGo }));
 }
 
-const current = new AsyncLocalStorage<{ relay: Relay | undefined }>();
+/** One assistant's handler, as the object sees it: kept until the answer has ended and nothing is on its way any more. */
+class Way {
+  private stub: RpcStub<Relay> | undefined;
+  private going = 0;
+  private ended = false;
+  /** It didn't answer, so it isn't asked again */
+  lost = false;
+
+  constructor(relay: Relay) {
+    // A streamed answer has only begun when the call returns, so this has a function of its own. The one
+    // that was given has to go too: the runtime leaves it, and complains in the log when it finds it
+    const given = relay as RpcStub<Relay>;
+    this.stub = given.dup();
+    given[Symbol.dispose]();
+  }
+
+  /** Undefined when there's no handler any more */
+  async use<T>(run: (relay: Relay) => Promise<T>): Promise<T | undefined> {
+    if (!this.stub || this.lost) return undefined;
+    this.going++;
+    try {
+      return await run(this.stub as unknown as Relay);
+    } finally {
+      this.going--;
+      this.letGo();
+    }
+  }
+  end = (): void => {
+    this.ended = true;
+    this.letGo();
+  };
+  /** Without the function, the handler ends. An answer on its way would break off, and be asked for twice. */
+  private letGo(): void {
+    if (!this.ended || this.going) return;
+    this.stub?.[Symbol.dispose]();
+    this.stub = undefined;
+  }
+}
+
+const current = new AsyncLocalStorage<Way>();
 
 /** In the object: what `run` asks of a service goes through `relay`, also when it has to wait for its turn and while its answer is streamed. */
 export async function through(relay: Relay, run: () => Promise<Response>): Promise<Response> {
-  // A streamed answer has only begun when the call returns, so this has a function of its own. The one
-  // that was given has to go too: the runtime leaves it, and complains in the log when it finds it
-  const given = relay as RpcStub<Relay>;
-  const kept = given.dup();
-  given[Symbol.dispose]();
-  let held = true;
-  const letGo = () => {
-    if (held) kept[Symbol.dispose]();
-    held = false;
-  };
+  const way = new Way(relay);
   try {
-    const answer = await current.run({ relay: kept as unknown as Relay }, run);
-    if (answer.body) return new Response(watched(answer.body, letGo), answer);
-    letGo();
+    const answer = await current.run(way, run);
+    if (answer.body) return new Response(watched(answer.body, way.end), answer);
+    way.end();
     return answer;
   } catch (err) {
-    letGo();
+    way.end();
     throw err;
   }
 }
@@ -98,16 +128,19 @@ const isThere = async (relay: Relay): Promise<boolean> => {
  * From the object itself when there's no handler: for the version before an
  * update, and once the handler is gone, long after its assistant. What was with
  * it then is asked for once more, because others may be waiting for the same.
+ * That counts as another request.
  */
 export const relayed: Send = async (url, limits, body, accept) => {
   const way = current.getStore();
-  if (!way?.relay) return send(url, limits, body, accept);
-  const { relay } = way;
-  try {
-    return await read(limits, () => relay(url, limits.ms, body, accept));
-  } catch (err) {
-    if (await isThere(relay)) throw err;
-    way.relay = undefined;
-    return send(url, limits, body, accept);
-  }
+  const answer = await way?.use(async (relay) => {
+    try {
+      return await read(limits, () => relay(url, limits.ms, body, accept));
+    } catch (err) {
+      if (await isThere(relay)) throw err;
+      way.lost = true;
+      if (!limits.again()) throw err;
+      return undefined;
+    }
+  });
+  return answer ?? send(url, limits, body, accept);
 };
