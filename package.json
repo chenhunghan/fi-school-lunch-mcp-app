@@ -1,6 +1,6 @@
 {
   "name": "fi-school-lunch-mcp-app",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "MCP server for school lunch menus in Finland: ask Claude, ChatGPT or another AI assistant what's for lunch at school in Helsinki, Espoo, Vantaa and Kauniainen, and what's in it. Kouluruokalistat tekoälyavustajalle. Unofficial. Runs on your own computer or your own Cloudflare Worker.",
   "keywords": [
