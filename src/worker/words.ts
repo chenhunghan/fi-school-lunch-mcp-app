@@ -40,7 +40,7 @@ const en = {
   // Connecting an assistant
   letUse: (who: string) => `Let ${who} look up school lunches?`,
   appHere: "an app on this computer",
-  canDo: "It only looks things up. Nothing it asks is saved here.",
+  canDo: "It only looks things up.",
   callsItself: (name: string) => `It calls itself “${name}”. `,
   onlyIfAsked: "Only if you just asked for this.",
   unknownApp: "We don't know this app. ",
@@ -147,7 +147,7 @@ const fi: Words = {
 
   letUse: (who) => `Saako ${who} katsoa kouluruokalistoja?`,
   appHere: "tämän tietokoneen sovellus",
-  canDo: "Se voi vain etsiä. Sen kysymyksiä ei tallenneta tänne.",
+  canDo: "Se voi vain etsiä.",
   callsItself: (name) => `Se käyttää nimeä ”${name}”. `,
   onlyIfAsked: "Salli vain, jos pyysit tätä juuri itse.",
   unknownApp: "Emme tunne tätä sovellusta. ",
