@@ -28,12 +28,12 @@ const showing = (object: string, lasts: number) => `import server, { ${object} a
 export default server;
 let left = ${lasts};
 const over = (relay) => Object.assign(
-  async (url, ms, body) => {
+  async (url, ms, ...rest) => {
     if (left <= 0) throw new Error("The handler is gone");
     if (url === undefined) return relay();
     left--;
-    console.log((body === undefined ? "GET " : "POST ") + url);
-    return relay(url, ms, body);
+    console.log((rest[0] === undefined ? "GET " : "POST ") + url);
+    return relay(url, ms, ...rest);
   },
   { dup: () => over(relay.dup()), [Symbol.dispose]: () => relay[Symbol.dispose]() },
 );

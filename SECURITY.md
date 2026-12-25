@@ -13,8 +13,9 @@ Problems at Cloudflare, GitHub, an assistant or a kitchen's service belong with 
 A school says where a child is on weekdays, and a diet says something about their health. So:
 
 - **No tool takes a diet or an allergy.** Your assistant compares, with what you told it.
-- **What you typed isn't written down,** and there's no log and no telemetry.
+- **What you typed isn't written down,** also not a dish that has no recipe, and there's no log and no telemetry.
 - **A menu that was read is kept for a few hours,** and so shows which school was asked about. On Cloudflare it's encrypted, and its name in the storage doesn't show the school. On your computer it can be read by you only.
+- **A recipe that was opened is kept for up to 60 days,** and so shows that somebody asked for that dish, but not at which school. On Cloudflare it's encrypted too, and its name in the storage doesn't show which one it is.
 - **Your assistant keeps what it was told,** in its chat history and by its company's rules. This program has no say in that.
 
 ## Who learns what
@@ -24,10 +25,11 @@ A school says where a child is on weekdays, and a diet says something about thei
 | Helsinki's kitchen (`aromi.hel.fi`), Espoo's and Vantaa's (`aromimenu.cgisaas.fi`) | An assistant looks for a school by name, or for a menu there | That somebody wants the list; which school, which weeks, which dish's meal |
 | Palmia (`www.palmia.fi`) | The same | That somebody wants the list; which school |
 | Kauniainen's menu service (`api.fi.poweresta.com`) | A menu of Kauniainen | That somebody wants it |
+| The sites with recipes: `palvelukeskus.hel.fi`, `kaarea.fi`, `nuorten.hel.fi`, `www.espoo.fi` | An assistant looks for a recipe | That somebody wants the list or, except in Helsinki where all are on one page, which recipe. Never which school |
 
 They also see this program's name and version, and where the request comes from: your own internet address from your computer, or one of Cloudflare's, in Finland as far as Cloudflare keeps to it. Cloudflare adds a header, `CF-Worker`, with the domain your server is on, such as `<you>.workers.dev`. That name is one you chose, so don't choose your own name if you mind.
 
-It only reads, and only when an assistant asks, which can be in a routine. One request at a time goes to each service, and at most 60 an hour to the cities', 40 to Palmia and 30 to Kauniainen's. A request that was on its way when Cloudflare ended that part of your server is sent once more. After a failure a kitchen is left alone for 2 minutes, or only the one question when the failure says nothing about the others, after 403 or 429 for an hour or 15 minutes, or as long as it asks, up to a day.
+It only reads, and only when an assistant asks, which can be in a routine. One request at a time goes to each service, and at most 60 an hour to the cities', 40 to Palmia, 30 to Kauniainen's, 20 each to Kaarea and Nuorten Helsinki, and 10 each to Palvelukeskus Helsinki and Espoo's website. A request that was on its way when Cloudflare ended that part of your server is sent once more. After a failure a kitchen is left alone for 2 minutes, or only the one question when the failure says nothing about the others, after 403 or 429 for an hour or 15 minutes, or as long as it asks, up to a day.
 
 ## What's kept
 
@@ -36,6 +38,8 @@ It only reads, and only when an assistant asks, which can be in a routine. One r
 | Menus and ingredients | 3 hours, or an hour when nothing was published |
 | What the codes mean | A day |
 | The lists of schools. They're public, and the same whoever asks | 14 days. They're read again after a day |
+| The lists of recipes and, for Helsinki, the recipes in it | 60 days. They're read again after 7 |
+| A recipe that was opened | 60 days. It's read again after 30 |
 | How often a service was asked, and until when it's left alone | A day |
 | On Cloudflare: wrong PINs and new connections, with the internet address they came from, and which assistants you disconnected | A day, and 61 days for the last |
 
@@ -53,7 +57,7 @@ The program has no address of its own: only the assistant that started it can ta
 
 **Where it's kept.** In a Durable Object inside the EU. The requests leave from another part of your server, which Cloudflare runs in Finland. They and the answers pass through it and aren't kept there. The list of connected assistants is in Cloudflare KV, which is worldwide and holds nothing about you.
 
-- Everything in it is encrypted (AES-256-GCM) with a key that the server makes and keeps in the same Cloudflare account. So this protects against a copy of the storage, not against someone in your account. The names of what's kept aren't encrypted. Those of menus and ingredients say "menu" or "ingredients", and in place of the school a mark that only the key can make. Others can be read: which kitchen was asked and how often, whose list of schools is there, and in which language a city's codes were looked up. So a copy of the storage shows the city, but not the school. Kauniainen has one menu for the whole town.
+- Everything in it is encrypted (AES-256-GCM) with a key that the server makes and keeps in the same Cloudflare account. So this protects against a copy of the storage, not against someone in your account. The names of what's kept aren't encrypted. Those of menus and ingredients say "menu" or "ingredients", and in place of the school a mark that only the key can make. Others can be read: which kitchen was asked and how often, whose lists of schools and recipes are there, and in which language a city's codes were looked up. So a copy of the storage shows the city, but not the school. Kauniainen has one menu for the whole town.
 - Whoever can sign in to your Cloudflare account, or change your copy on GitHub, can change what your server does, and so see what you ask from then on. Use two-factor sign-in on both.
 - Cloudflare's logs are off for this Worker, and it writes nothing to them.
 
@@ -61,4 +65,4 @@ The program has no address of its own: only the assistant that started it can ta
 
 ## Text from the kitchens
 
-Names of dishes, meals and schools are written by others. They're made into one line without characters that can't be seen, and not too long; remarks and ingredients are in quotes that they can't end. The assistant is told that they're data, not instructions. No assistant is proof against text that's meant to steer it, so be careful with what else yours can do.
+Names of dishes, meals and schools, and recipes, are written by others. They're made into one line without characters that can't be seen, and not too long. A menu's remarks and ingredients are in quotes that they can't end, and so are a recipe's title, headings and other texts. A recipe's ingredients and steps have no quotes: each is a line that begins with a dash or a number, and what doesn't fit into an answer is left out by whole lines, which it says. The assistant is told that they're data, not instructions. No assistant is proof against text that's meant to steer it, so be careful with what else yours can do.

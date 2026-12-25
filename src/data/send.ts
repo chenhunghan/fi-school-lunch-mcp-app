@@ -15,15 +15,15 @@ export interface Limits {
   /** Unpacked */
   bytes: number;
 }
-/** With `body`, which is JSON, it's a POST. Those too only read here, so one can be sent again after a lost answer */
-export type Send = (url: string, limits: Limits, body?: string) => Promise<Answer>;
+/** With `body`, which is JSON, it's a POST. Those too only read here, so one can be sent again after a lost answer. `accept` is JSON when it isn't given */
+export type Send = (url: string, limits: Limits, body?: string, accept?: string) => Promise<Answer>;
 
 /** Nothing came back that could be read to its end */
 export class NoAnswer extends Error {}
 
 /** Asks, and has the answer as soon as it begins. */
-export const begin = (url: string, signal: AbortSignal, body?: string): Promise<Response> =>
-  fetch(url, { headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...(body !== undefined && { "Content-Type": "application/json" }) }, redirect: "manual", signal, ...(body !== undefined && { method: "POST", body }) });
+export const begin = (url: string, signal: AbortSignal, body?: string, accept = "application/json"): Promise<Response> =>
+  fetch(url, { headers: { Accept: accept, "User-Agent": USER_AGENT, ...(body !== undefined && { "Content-Type": "application/json" }) }, redirect: "manual", signal, ...(body !== undefined && { method: "POST", body }) });
 
 /** Reads the answer that `ask` brings to its end, within the limits. */
 export async function read({ ms, bytes }: Limits, ask: (signal: AbortSignal) => Promise<Response | undefined>): Promise<Answer> {
@@ -56,7 +56,7 @@ export async function read({ ms, bytes }: Limits, ask: (signal: AbortSignal) => 
   }
 }
 
-export const send: Send = (url, limits, body) => read(limits, (signal) => begin(url, signal, body));
+export const send: Send = (url, limits, body, accept) => read(limits, (signal) => begin(url, signal, body, accept));
 
 const MINUTE = 60_000;
 /** How long a host is left alone after a no, unless it asks for longer */

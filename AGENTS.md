@@ -11,7 +11,8 @@ An MCP server that tells parents what Finnish schools serve for lunch. It runs o
 - Pick a school that isn't sure: nothing else may fit in any way, in any list or in `elsewhere.ts`. A whole name is sure too, unless another building of that school exists. Otherwise the answer is the choice, with ids that the tool takes. Asking once too often does no harm.
 - Shorten a list of ingredients, or give one that may be another dish's, without saying so: its end can have the allergens.
 - Write "all schools in …": other kitchens cook too.
-- Contact a real service from a test. While developing, fetch an answer once, keep it outside the project and work from that. No real menu goes into this repository. Names of schools are public, but never one that somebody's own child goes to.
+- Open a recipe whose name isn't the same, endings aside. Brackets such as "(vegaaninen)" are a part of the name, and "without" (-tta) is never the thing itself. A dish with codes gets the recipe of its name with a word that it may not fit them. Never say that there's none when a list couldn't be read. Every recipe says whose it is, with its link, and that it's no answer about allergies.
+- Contact a real service from a test. While developing, fetch an answer once, keep it outside the project and work from that. No real menu and no real recipe goes into this repository, also not one with an open licence. Names of schools are public, but never one that somebody's own child goes to.
 - Pass for a browser, send a cookie, or ask more often than `src/data/gate.ts` lets. A refusal is respected.
 - Forbid an assistant to use the tools by itself, in a routine or in a summary. They're told to be proactive. The server itself has no schedule and no background work.
 - Tell anyone to run `npx fi-school-lunch-mcp-app`: the name on npm isn't ours.
@@ -24,6 +25,8 @@ Shared by both versions:
 - `src/data/aromi.ts`: Helsinki, Espoo and Vantaa, one reader and a table of three. `palmia.ts`, with `tags.ts` for its HTML. `mealdoo.ts`: Kauniainen. What was seen of them: `docs/sources.md`.
 - `src/data/elsewhere.ts`: schools whose kitchen isn't here. The only list kept by hand, and it can only say "not here".
 - `src/data/gate.ts`: the only way to a service: limits, pauses after a failure, what's kept and for how long. A no is for the whole host. Silence and 5xx for a list or menu are for one kitchen on it. Any other failure, and every one of an `extra` (codes, ingredients), is for that question only. `send.ts` sends.
+- `src/data/recipes.ts`: the four sites with recipes, each a `Cookbook`, and what's a heading, an ingredient or a step on their pages. `blocks.ts` reads a page and drops no text but captions and scripts. Lines that aren't understood stay where they are.
+- `src/recipes.ts`: which recipe fits a name, and what `lunch_recipe` says.
 - `src/schools.ts`: finding a school, with Finnish endings. `src/when.ts`: days and times in Finland. `src/text.ts`: others' texts made safe.
 - `src/answers.ts`: what the tools say. `src/server.ts`: the tools and the instructions for assistants.
 - `src/kept.ts`: what's remembered: values by name, each until its time, in SQLite. Synchronous, so nothing comes between reading and writing. A name that shows a school goes through `named()`.
@@ -51,8 +54,8 @@ On Cloudflare, `src/worker`:
 
 - `npm run check`, `npm run lint`, `npm test`, `npm run build:local`, `npm run build:check` (the Worker's bundle and its size). `npx playwright install chromium` once.
 - `PAGES_OUT=file` saves the pages that the tests see.
-- Three tools. Whatever a tool says must be the same in both versions: `test/worker/assistants.test.ts` asks both.
-- Answers are short: a day about 900 characters, a week under 3,000, never over 8,000. What's missing comes first, what a missing code means last, and both stay when an answer is shortened. A menu is shortened by whole days, which are named.
+- Four tools. Whatever a tool says must be the same in both versions: `test/worker/assistants.test.ts` asks both.
+- Answers are short: a day about 900 characters, a week under 3,000, a recipe and the list of their titles about 3,000, never over 8,000. What's missing comes first, what a missing code means last, and both stay when an answer is shortened. A menu is shortened by whole days, which are named.
 - Tests stay on this computer (`test/support/offline.mjs` for Node.js, `--host-resolver-rules` for the browser), and wait for a result, not for a time.
 - Each rule has a test that fails without it.
 - Pages: one question, few words, English and Finnish, WCAG 2.2 AA.

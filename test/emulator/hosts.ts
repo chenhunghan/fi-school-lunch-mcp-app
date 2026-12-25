@@ -1,7 +1,8 @@
-/** The kitchens' four services, imitated. Each request is led here under the name it asked for. */
+/** The kitchens' services and the pages with recipes, imitated. Each request is led here under the name it asked for. */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
+import { type Card, espooPage, helsinkiPage, KAAREA_POSTS, kaareaList, NUORTEN_POSTS, nuortenList, SECTIONS } from "./recipes.ts";
 import { addDays, dateOf, type Day, weekday } from "../../src/when.ts";
 import { aromiIngredients, aromiLegend, aromiMenu, type CityId, cooked, dinerGroups, FOODS, type Food, type Language, mealdooDay, type Meals, PALMIA_SCHOOLS, palmiaList, palmiaPage, pageInfo, type PalmiaSchool, type Restaurant, restaurants } from "./kitchens.ts";
 
@@ -9,6 +10,11 @@ export const HELSINKI = "aromi.hel.fi";
 export const CGI = "aromimenu.cgisaas.fi";
 export const PALMIA = "www.palmia.fi";
 export const MEALDOO = "api.fi.poweresta.com";
+export const PALVELUKESKUS = "palvelukeskus.hel.fi";
+export const KAAREA = "kaarea.fi";
+export const NUORTEN = "nuorten.hel.fi";
+export const ESPOO = "www.espoo.fi";
+export const COOKBOOKS = [PALVELUKESKUS, KAAREA, NUORTEN, ESPOO];
 const BASES: Record<string, CityId> = { [`${HELSINKI}/AromieMenus/PALKE`]: "helsinki", [`${CGI}/EspooAromieMenus/ESPOO`]: "espoo", [`${CGI}/VantaaAromieMenus/Vantti`]: "vantaa" };
 
 export interface Heard {
@@ -30,6 +36,10 @@ export class FakeHosts {
   heard: Heard[] = [];
   restaurants: Record<CityId, Restaurant[]> = restaurants();
   palmia: PalmiaSchool[] = PALMIA_SCHOOLS;
+  /** What's on the pages with recipes: Helsinki's one page, and the others' posts by their path */
+  helsinki = helsinkiPage(SECTIONS);
+  posts: Record<string, Record<string, Card>> = { [KAAREA]: { ...KAAREA_POSTS }, [NUORTEN]: { ...NUORTEN_POSTS } };
+  espoo = espooPage();
   /** Types of restaurants, when a city names them in another way */
   types: Partial<Record<CityId, string[]>> = {};
   /** What's cooked: undefined where nothing is published */
@@ -50,6 +60,7 @@ export class FakeHosts {
       const what = /GetPageInfo/.test(path) ? "list" : /DinerGroups/.test(path) ? "groups" : /RestaurantMeals/.test(path) ? "menus" : /Legends/.test(path) ? "codes" : /Nutrients/.test(path) ? "ingredients" : "";
       if (host === PALMIA) return path.endsWith("/restaurants") ? "palmia list" : "palmia school";
       if (host === MEALDOO) return "kauniainen";
+      if (COOKBOOKS.includes(host)) return `${host} ${/reseptit\/?$/.test(path) ? "list" : "post"}`;
       return `${/^\/(Espoo|Vantaa)?Aromi/.exec(path)?.[1]?.toLowerCase() ?? "helsinki"} ${what}`;
     });
   }
@@ -82,9 +93,23 @@ export class FakeHosts {
     const url = new URL(h.path, `https://${h.host}`);
     if (h.host === PALMIA && h.method === "GET") return this.fromPalmia(url);
     if (h.host === MEALDOO && h.method === "GET" && url.pathname === "/publicmenu/dates/kauniainen/koulut/" && url.searchParams.get("menu") === "koulu") return this.fromMealdoo(url);
+    if (COOKBOOKS.includes(h.host)) return this.fromCookbook(h, url.pathname);
     const [, app, language, tenant, what] = /^\/(\w+)\/(FI|SV|EN)\/Default\/(\w+)\/_\/api\/([\w/]+)$/.exec(url.pathname) ?? [];
     const city = BASES[`${h.host}/${app}/${tenant}`];
     return (city && this.fromAromi(city, language!.toLowerCase() as Language, `${h.method} ${what}`, url.searchParams, h.body)) || { status: 404, body: "<!DOCTYPE html>" };
+  }
+
+  /** They answer an assistant's program like a browser, and only as a web page */
+  private fromCookbook({ host, method, headers }: Heard, path: string): Instead {
+    const page = (body: string): Instead => ({ headers: { "Content-Type": "text/html; charset=UTF-8" }, body });
+    if (method !== "GET" || headers.accept !== "text/html") return { status: 406, body: "" };
+    if (host === PALVELUKESKUS && path === "/fi/ruokapalvelut/suosikkireseptit") return page(this.helsinki);
+    if (host === ESPOO && path === "/fi/tervetuloa-espoo-cateringiin/kovasti-kehuttu-espoo-cateringin-porkkanasosekeitto") return page(this.espoo);
+    const posts = this.posts[host] ?? {};
+    if (host === KAAREA && path === "/palvelut/ruokapalvelut/koulu-ja-paivakotiruokailu/kouluruokareseptit/") return page(kaareaList(posts));
+    if (host === NUORTEN && path === "/tag/suosikkireseptit/") return page(nuortenList(posts));
+    const post = posts[path];
+    return post ? page(post.page) : { status: 404, body: "<!DOCTYPE html>" };
   }
 
   private days(from: Day, to: Day, where: string, group: string): [Day, Meals][] {

@@ -15,18 +15,18 @@ import { type Env, mine } from "./env.ts";
  * The answer's body is read in the object: on the free plan a handler has 10 ms
  * of computing time, and one question can bring a megabyte.
  */
-export type Relay = (url?: string, ms?: number, body?: string) => Promise<Response | undefined>;
+export type Relay = (url?: string, ms?: number, body?: string, accept?: string) => Promise<Response | undefined>;
 
 /** In the handler: a call to the object that may ask a service. */
 export function visit<T>(env: Env, call: (object: ReturnType<typeof mine>, relay: Relay) => T): T {
   let letGo = (): void => undefined;
   // An assistant that gives up doesn't cut it off: Cloudflare keeps the handler for up to 30 more seconds
   waitUntil(new Promise<void>((resolve) => (letGo = resolve)));
-  const relay: Relay = async (url, ms, body) => {
+  const relay: Relay = async (url, ms, body, accept) => {
     if (url === undefined) return undefined;
     const late = new AbortController();
     setTimeout(() => late.abort(), ms);
-    return begin(url, late.signal, body).catch(() => undefined);
+    return begin(url, late.signal, body, accept).catch(() => undefined);
   };
   return call(mine(env), Object.assign(relay, { [Symbol.dispose]: letGo }));
 }
@@ -99,15 +99,15 @@ const isThere = async (relay: Relay): Promise<boolean> => {
  * update, and once the handler is gone, long after its assistant. What was with
  * it then is asked for once more, because others may be waiting for the same.
  */
-export const relayed: Send = async (url, limits, body) => {
+export const relayed: Send = async (url, limits, body, accept) => {
   const way = current.getStore();
-  if (!way?.relay) return send(url, limits, body);
+  if (!way?.relay) return send(url, limits, body, accept);
   const { relay } = way;
   try {
-    return await read(limits, () => relay(url, limits.ms, body));
+    return await read(limits, () => relay(url, limits.ms, body, accept));
   } catch (err) {
     if (await isThere(relay)) throw err;
     way.relay = undefined;
-    return send(url, limits, body);
+    return send(url, limits, body, accept);
   }
 };

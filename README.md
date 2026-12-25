@@ -5,6 +5,7 @@ Ask Claude, ChatGPT, Muse or another AI assistant what your child gets for lunch
 - What's for lunch tomorrow at Ressun peruskoulu?
 - What's on this week's menu, and is there a day with fish?
 - What's in Wednesday's soup?
+- My child liked Thursday's lunch. Is there a recipe for home?
 - What do the codes M, G and KM mean on that menu?
 - Every evening before a school day, tell me tomorrow's lunch.
 
@@ -38,6 +39,22 @@ The dishes keep their own names, in Finnish or Swedish, and your assistant can s
 
 **It can't tell a holiday** from a menu that isn't published yet: the kitchens don't say which. It says so, and when the next lunch is.
 
+## Recipes for home
+
+Some kitchens publish home-size recipes of their school food. Ask for a dish, or for all titles. **Few dishes have one:** of 84 main dishes in some menus for January 2027, 4 had a recipe of the same name.
+
+| From | Seen on 25 December 2026 | Licence of the texts |
+| --- | --- | --- |
+| Palvelukeskus Helsinki | 41 recipes | CC BY 4.0, says its site |
+| Kaarea, Turku | 7 | none stated, © Kaarea Oy |
+| Palvelukeskus Helsinki's on Nuorten Helsinki | 7 | none found |
+| Espoo Catering | 1 | none found |
+
+- **A home version isn't what the school served.** Amounts and maybe ingredients differ, so it says nothing about allergies.
+- **It opens a recipe only by its name,** endings aside, or by the name of one of its parts, and then says that only a part fits. The same name can still be another dish: when the school's dish has codes such as VEG, the answer says that the recipe may not fit them. Without a recipe of that name, your assistant gets all titles. It can offer a similar one, or make up a recipe from the kitchen's ingredients, and is told to say so.
+- **The pages have mistakes:** of those we read, one list lacked its main ingredient, and two methods had steps of another recipe.
+- You see one recipe at a time, whole, with its source and link. None is copied into this repository.
+
 ## Two ways to run it
 
 Both do the same, and are free.
@@ -52,7 +69,7 @@ Both do the same, and are free.
 
 You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a free [GitHub](https://github.com/signup) account. Cloudflare puts your own copy of this program on GitHub, and runs your server from it.
 
-Not known yet: whether every kitchen's service answers a server on Cloudflare. If one doesn't, the answer says so, and that kitchen's menus work on your own computer only.
+Not known yet: whether every kitchen's service, and every site with recipes, answers a server on Cloudflare. If one doesn't, the answer says so, and its menus or recipes work on your own computer only.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/chenhunghan/fi-school-lunch-mcp-app)
 
@@ -100,7 +117,8 @@ For another assistant, add a local (stdio) MCP server there, with the command `n
 ## Who learns what
 
 - **The kitchen's service learns which school** and which days somebody asks about, and nothing about who asks or why.
-- **The server doesn't remember your school or your child's diet.** Your assistant does. Menus that it read are kept for a few hours, on Cloudflare encrypted. There's no log.
+- **A site with recipes learns** that somebody reads its list or one of its recipes, and not which school or child.
+- **The server doesn't remember your school or your child's diet.** Your assistant does. Menus that it read are kept for a few hours, and recipes for up to 60 days, on Cloudflare encrypted. There's no log.
 - **The server does nothing by itself.** It asks only when your assistant does, and that can be a routine you've set up.
 - **The company behind your assistant sees everything** you ask and the answers.
 
@@ -123,8 +141,8 @@ npm run check && npm run lint && npm test
 npm run dev                    # the Worker on this computer; put OWNER_PIN in .dev.vars first
 ```
 
-The tests never reach the real services: [test/emulator](test/emulator) imitates them, with invented dishes. [AGENTS.md](AGENTS.md) says how the program is built, and [docs/sources.md](docs/sources.md) what was seen of each kitchen's service.
+The tests never reach the real services: [test/emulator](test/emulator) imitates them, with invented dishes and recipes. [AGENTS.md](AGENTS.md) says how the program is built, and [docs/sources.md](docs/sources.md) what was seen of each kitchen's service.
 
 ## Licence
 
-The program: [MIT](LICENSE). The menus belong to the kitchens. We found no licence for them, and no terms that forbid reading them like this. The program reads the addresses that the kitchens' own public pages use, when an assistant asks, a few requests at a time, and says where a menu is from. Those addresses can change without notice. Whether you want to use it is your decision.
+The program: [MIT](LICENSE). The menus belong to the kitchens. We found no licence for them, and no terms that forbid reading them like this. The recipes belong to whoever published them, and not every page states a licence (see [above](#recipes-for-home)). The program reads the addresses that the kitchens' own public pages use, when an assistant asks, a few requests at a time, and says where a menu or recipe is from. Those addresses can change without notice. Whether you want to use it is your decision.

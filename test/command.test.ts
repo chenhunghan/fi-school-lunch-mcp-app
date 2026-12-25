@@ -54,8 +54,9 @@ describe("the command", () => {
     const client = await pc.assistant();
     await call(client, "schools", { name: "lohikäärmesaari" });
     await call(client, "dish", { school: "espoo:Keksittykoulu", dish: "drakgryta" });
+    await call(client, "recipe", { dish: "Lohikäärmepata" });
     const saved = onDisk(pc.folder);
-    expect(saved).toContain("schools helsinki");
+    for (const name of ["schools helsinki", "recipes kaarea"]) expect(saved).toContain(name);
     for (const asked of ["lohik", "drakgryta"]) expect(saved).not.toContain(asked);
   });
 
@@ -88,7 +89,7 @@ describe("the command", () => {
   test("reset waits for whichever host is being asked, so nothing is written down after it", async () => {
     // One that's missing in the list wouldn't be waited for
     const at = await program("2026-12-25T10:21:00+02:00");
-    await Promise.all([at.answers.schools({}), at.answers.menu(KAUNIAINEN as Parameters<typeof at.answers.menu>[0])]);
+    await Promise.all([at.answers.schools({}), at.answers.menu(KAUNIAINEN as Parameters<typeof at.answers.menu>[0]), at.recipes.recipe({}), at.recipes.recipe({ dish: "espoo/porkkanasosekeitto" })]);
     expect(new Set(HOST_IDS)).toEqual(new Set(at.database.all("SELECT name FROM kept WHERE name LIKE 'times asked %'").map((r) => String(r["name"]).slice(12))));
     for (const service of [HOST_IDS[0]!, HOST_IDS.at(-1)!]) {
       const folder = temporaryFolder();
@@ -106,7 +107,7 @@ describe("the command", () => {
 
   test("an unknown word explains what there is, and touches nothing", async () => {
     const pc = await computer();
-    expect(await pc.run(["setup"])).toMatchObject({ code: 1, stdout: expect.stringContaining("reset     delete the menus that were kept") });
+    expect(await pc.run(["setup"])).toMatchObject({ code: 1, stdout: expect.stringContaining("reset     delete the menus and recipes that were kept") });
     expect(await pc.run(["--help"])).toMatchObject({ code: 0 });
     expect(existsSync(pc.folder)).toBe(false);
   });

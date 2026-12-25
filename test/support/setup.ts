@@ -5,7 +5,9 @@ import { afterEach } from "vitest";
 import { Answers } from "../../src/answers.ts";
 import { type Alone, Gate } from "../../src/data/gate.ts";
 import { sourcesOver } from "../../src/data/readers.ts";
+import { cookbooks } from "../../src/data/recipes.ts";
 import { send } from "../../src/data/send.ts";
+import { Recipes } from "../../src/recipes.ts";
 import { openKept } from "../../src/local/files.ts";
 import { FakeHosts } from "../emulator/hosts.ts";
 
@@ -46,8 +48,9 @@ export async function program(now: string) {
     queues.set(name, next.catch(() => undefined));
     return next;
   };
-  const sources = sourcesOver(new Gate(kept, send, alone));
-  return { clock, hosts, kept, database, sources, answers: new Answers(sources, () => clock.at) };
+  const gate = new Gate(kept, send, alone);
+  const sources = sourcesOver(gate);
+  return { clock, hosts, kept, database, sources, answers: new Answers(sources, () => clock.at), recipes: new Recipes(cookbooks(gate)) };
 }
 
 /** Everything on the disk, as text */

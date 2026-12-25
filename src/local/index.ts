@@ -8,7 +8,9 @@ import packageJson from "../../package.json" with { type: "json" };
 import { Answers } from "../answers.ts";
 import { Gate, HOST_IDS } from "../data/gate.ts";
 import { sourcesOver } from "../data/readers.ts";
+import { cookbooks } from "../data/recipes.ts";
 import { send } from "../data/send.ts";
+import { Recipes } from "../recipes.ts";
 import { createServer } from "../server.ts";
 import { Tell } from "../tell.ts";
 import { clear, FILE, locked, lockOf, openFolder, openKept } from "./files.ts";
@@ -16,7 +18,7 @@ import { clear, FILE, locked, lockOf, openFolder, openKept } from "./files.ts";
 const HELP = `${packageJson.name} ${packageJson.version}, not made by a city or a kitchen
 
 An assistant starts it without anything after its name. You can use:
-  reset     delete the menus that were kept
+  reset     delete the menus and recipes that were kept
 `;
 
 const say = (line: string): void => void process.stdout.write(`${line}\n`);
@@ -26,11 +28,12 @@ function runServer(): void {
   for (const way of ["log", "info", "debug", "warn", "error"] as const) console[way] = () => undefined;
   const folder = openFolder();
   const { kept } = openKept(join(folder, FILE));
-  const answers = new Answers(sourcesOver(new Gate(kept, send, (service, run) => locked(join(folder, lockOf(service)), run))));
+  const gate = new Gate(kept, send, (service, run) => locked(join(folder, lockOf(service)), run));
+  const [answers, recipes] = [new Answers(sourcesOver(gate)), new Recipes(cookbooks(gate))];
   // The assistant has gone
   process.stdin.once("end", () => process.exit()).once("close", () => process.exit());
   process.stdout.once("error", () => process.exit());
-  serveStdio(() => createServer(answers));
+  serveStdio(() => createServer(answers, recipes));
 }
 
 async function main(command: string | undefined): Promise<void> {
