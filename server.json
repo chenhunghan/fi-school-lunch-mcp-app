@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.chenhunghan/fi-school-lunch-mcp-app",
+  "title": "School lunch in Helsinki, Espoo, Vantaa and Kauniainen (unofficial, self-hosted)",
+  "description": "Unofficial: school lunch menus in Helsinki, Espoo, Vantaa and Kauniainen, and recipes. You run it.",
+  "repository": {
+    "url": "https://github.com/chenhunghan/fi-school-lunch-mcp-app",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/chenhunghan/fi-school-lunch-mcp-app#readme",
+  "version": "0.2.2"
+}
