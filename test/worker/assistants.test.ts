@@ -163,10 +163,13 @@ describe("the same as on a person's own computer", () => {
     const guide = await (await there.get("/muse.md")).text();
     const part = /## Be proactive\n\n([\s\S]+?)\n## /.exec(guide)![1]!;
     for (const said of ["use them on your own initiative, without asking first", "Bring up what matters without waiting to be asked", "Offer a routine, such as tomorrow's lunch every evening before a school day"]) expect(part).toContain(said);
-    for (const text of [mine, part]) expect(text).toMatch(/When a child liked a dish, offer to find its recipe with `?lunch_recipe`?, without waiting to be asked, or every Friday for the best lunch of the week\. A similar dish isn't the same: say which it is\./);
+    for (const text of [mine, part]) expect(text).toMatch(/When a child liked a dish, offer to find its recipe(?: with lunch_recipe)?, without waiting to be asked, or every Friday for the best lunch of the week\. A similar dish isn't the same: say which it is\./);
     // Its last step offers one
     expect(guide.slice(guide.indexOf("## Check"))).toContain("offer the routine");
     const { tools } = await (await here.assistant()).listTools();
+    // The server gives the list of tools: one in the guide misses what an update adds, and so does an allow-list
+    expect(tools.filter(({ name }) => guide.includes(name))).toEqual([]);
+    expect(guide).not.toMatch(/allow-?list|\ballow\s+(?:these|it|them|all|the)\b|allowed for good/i);
     for (const text of [mine, guide, JSON.stringify(tools)]) expect(text).not.toMatch(/only (?:when|if|after)[^.]*\bask|just asked|(?:not|never|don't)[^.]*\b(?:routine|schedule|summar)|on (?:its|your) own only/i);
   });
 
