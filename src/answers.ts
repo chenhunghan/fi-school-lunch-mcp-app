@@ -1,12 +1,12 @@
 /** What the tools say. What's missing comes first, and what a missing code means comes last, so neither is lost when an answer is cut. */
 import { type Elsewhere, READ_ON, stillElsewhere } from "./data/elsewhere.ts";
 import type { DayMenu, Dish, Group, Language, Meal, Menu, School, Source } from "./data/source.ts";
+import { type SayWhen, TIMES } from "./say.ts";
 import { closeness, isCity, look } from "./schools.ts";
 import { Tell } from "./tell.ts";
 import { cut, MOST_CHARACTERS, own, tidy } from "./text.ts";
-import { type Asked, type AskedDays, clock, dateOf, type Day, type Days, daysAsked, eachDay, isWeekend, mondayOf, sayDay, sayDays, sayLongDay, withYear, addDays } from "./when.ts";
+import { type Asked, type AskedDays, dateOf, type Day, type Days, daysAsked, eachDay, isWeekend, mondayOf, sayDay, sayDays, withYear, addDays } from "./when.ts";
 
-const DAY = 86_400_000;
 const MOST_SCHOOLS = 20;
 /** Each is a request, for one dish's ingredients in one meal */
 const MOST_MEALS = 4;
@@ -79,10 +79,12 @@ function meanings(source: Source, codes: Group["codes"], dishes: Dish[]): string
 export class Answers {
   private sources: Source[];
   private now: () => number;
+  private say: SayWhen;
 
-  constructor(sources: Source[], now: () => number = Date.now) {
+  constructor(sources: Source[], now: () => number = Date.now, say = TIMES) {
     this.sources = sources;
     this.now = now;
+    this.say = say;
   }
   private today = (): Day => dateOf(this.now());
 
@@ -284,9 +286,8 @@ export class Answers {
   }
 
   private from(source: Source, { groupsAt }: Menu, at: number, language: Language): string {
-    const read = `${clock(at)}${dateOf(at) === this.today() ? "" : ` on ${sayLongDay(dateOf(at))}`}`;
-    const isOld = groupsAt !== undefined && groupsAt < this.now() - DAY;
-    return `${source.made}, read ${read}${source.page ? `: ${source.page(language)}` : ""}. Menus can change.${isOld ? `\nWhich groups this school has was read on ${sayDay(dateOf(groupsAt))}.` : ""}`;
+    const now = this.now();
+    return lines(`${source.made}, ${this.say.menu(at, now)}${source.page ? `: ${source.page(language)}` : ""}. Menus can change.`, groupsAt !== undefined && this.say.groups(groupsAt, now));
   }
 
   // One dish

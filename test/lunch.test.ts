@@ -1,5 +1,4 @@
 /** What the tools say, over imitated kitchens and a clock that the test moves. */
-import { createMcpHandler } from "@modelcontextprotocol/server";
 import { describe, expect, test, vi } from "vitest";
 import { CGI, FakeHosts, HELSINKI, type Heard, MEALDOO, PALMIA } from "./emulator/hosts.ts";
 import { cooked, FOODS, palmiaPage } from "./emulator/kitchens.ts";
@@ -13,7 +12,7 @@ import { sourcesOver } from "../src/data/readers.ts";
 import { Kept } from "../src/kept.ts";
 import { Keys } from "../src/worker/keys.ts";
 import { turns } from "../src/public/sharing.ts";
-import { later, memory, program } from "./support/setup.ts";
+import { asking, later, memory, program } from "./support/setup.ts";
 
 const THURSDAY = "2027-01-07T10:00:00+02:00";
 const HOUR = 3_600_000;
@@ -1110,15 +1109,7 @@ describe("a question that takes long", () => {
   const slow = async (ms: number) => {
     const at = await program(THURSDAY);
     at.hosts.instead = () => void (at.clock.at += ms);
-    const handler = createMcpHandler(() => createServer(at.answers, at.recipes));
-    return {
-      ...at,
-      ask: async (name: string, args: object): Promise<string> => {
-        const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: `lunch_${name}`, arguments: args } });
-        const text = await (await handler.fetch(new Request("https://lunch.example/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body }))).text();
-        return (JSON.parse(text.replace(/^[^{]*/, "")) as { result: { content: { text: string }[] } }).result.content[0]!.text;
-      },
-    };
+    return { ...at, ask: asking(() => createServer(at.answers, at.recipes)) };
   };
 
   test("tells what it has read by then, names the rest, and the next one goes on from there", async () => {

@@ -121,6 +121,7 @@ The code also has a public server, which anyone can use without a PIN. Your own 
 - There's nothing to sign in to and nothing to set.
 - Everybody shares its limits, so in a busy hour a menu that nobody has asked for yet may have to wait.
 - Its recipes are only Palvelukeskus Helsinki's own, whose licence lets everyone pass them on.
+- It says how old a menu can be, and not when it was read: that would show when somebody else had asked about the school.
 - What it keeps isn't encrypted. It doesn't keep who asks: [SECURITY.md](SECURITY.md#the-public-server).
 
 How to run one is in [wrangler.public.jsonc](wrangler.public.jsonc).

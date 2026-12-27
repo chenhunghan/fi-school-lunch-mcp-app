@@ -6,6 +6,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import type { Kept } from "../kept.ts";
+import { TIMES } from "../say.ts";
 import { Tell } from "../tell.ts";
 import { clock } from "../when.ts";
 import { type Answer, NoAnswer, pauseOf, type Send } from "./send.ts";
@@ -99,6 +100,8 @@ export class Gate {
   private kept: Kept;
   private send: Send;
   private alone: Alone;
+  /** Another one in a server for everybody */
+  say = TIMES;
 
   constructor(kept: Kept, send: Send, alone: Alone) {
     this.kept = kept;
@@ -243,8 +246,10 @@ export class Gate {
     return second ? [all] : [];
   }
   /** Lets all of these rest, and says who's in trouble. */
-  private failed({ name }: { name: string }, rest: string[], what: string, ms = AWAY): Tell {
-    const why = `${name} ${what}. It's asked again after ${this.after(ms)}.`;
+  private failed({ name }: { name: string }, rest: string[], what: string, pause?: number): Tell {
+    const ms = pause ?? AWAY;
+    // A pause is for all schools, so its end shows nothing about one
+    const why = `${name} ${what}. ${(pause === undefined ? this.say : TIMES).again(this.after(ms))}`;
     for (const id of new Set(rest)) this.kept.put(`away ${id}`, { why }, ms);
     return new Tell(why);
   }

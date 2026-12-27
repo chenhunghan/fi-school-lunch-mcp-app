@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
 import { afterEach } from "vitest";
 import { Answers } from "../../src/answers.ts";
 import { type Alone, Gate } from "../../src/data/gate.ts";
@@ -51,6 +52,16 @@ export async function program(now: string) {
   const gate = new Gate(kept, send, alone);
   const sources = sourcesOver(gate);
   return { clock, hosts, kept, database, gate, sources, answers: new Answers(sources, () => clock.at), recipes: new Recipes(cookbooks(gate)) };
+}
+
+/** Asks a tool as an assistant does, and gives the text of the answer */
+export function asking(make: () => McpServer) {
+  const handler = createMcpHandler(make);
+  return async (name: string, args: object): Promise<string> => {
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: `lunch_${name}`, arguments: args } });
+    const text = await (await handler.fetch(new Request("https://lunch.example/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body }))).text();
+    return (JSON.parse(text.replace(/^[^{]*/, "")) as { result: { content: { text: string }[] } }).result.content[0]!.text;
+  };
 }
 
 /** Everything on the disk, as text */

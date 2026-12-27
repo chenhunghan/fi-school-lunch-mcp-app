@@ -5,7 +5,8 @@ import { describe, expect, test } from "vitest";
 import about from "../public.json" with { type: "json" };
 import schema from "../public.schema.json" with { type: "json" };
 import type { FakeHosts, Instead } from "./emulator/hosts.ts";
-import { program } from "./support/setup.ts";
+import { serverOver } from "../src/public/own.ts";
+import { asking, program } from "./support/setup.ts";
 
 const valid = new Ajv({ strict: false }).compile(schema);
 
@@ -37,9 +38,9 @@ describe("the question that shows whether it works", () => {
   const { check } = about;
   /** In a program that has asked nothing yet */
   async function answered(now: string, change: (hosts: FakeHosts) => void = () => undefined): Promise<boolean> {
-    const { hosts, answers } = await program(now);
+    const { hosts, gate } = await program(now);
     change(hosts);
-    const text = await answers.menu(check.arguments).catch((err: Error) => err.message);
+    const text = await asking(serverOver(gate))("menu", check.arguments);
     return check.expect.every((said) => text.includes(said));
   }
 

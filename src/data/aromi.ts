@@ -37,7 +37,6 @@ function groupsFrom(school: string, today: Day): Day {
 const GROUPS_END = 8 * 24 * HOUR;
 /** So long the groups that a school had before are looked at for a day that the new ones don't have: a new term's can begin later */
 const BEFORE = 7 * 24 * HOUR;
-const sayFrom = ({ at, old }: { at: number; old?: string }): string => `This school's groups are from ${sayDay(dateOf(at))}: ${old}`;
 
 /** With what the groups before have for days on which none of the new ones has anything */
 function withBefore(menu: Menu, before: Menu): Menu {
@@ -239,15 +238,17 @@ class Aromi implements Source {
     if (!menu?.groups.some((g) => g.days.length)) throw new Tell(why!);
     if (menu.missing.some((one) => one.includes(why!))) return { ...menu, undated: true };
     const { groupsAt: _, ...rest } = menu;
-    return { ...rest, undated: true, missing: [...menu.missing, again.old === undefined ? why! : sayFrom(again)] };
+    return { ...rest, undated: true, missing: [...menu.missing, again.old === undefined ? why! : this.sayFrom(again)] };
   }
+
+  private sayFrom = ({ at, old }: { at: number; old?: string }): string => `${this.gate.say.oldGroups(at)}: ${old}`;
 
   private async read(school: School, groups: DinerGroup[], { at: asOf, old }: Omit<Listed<unknown>, "value">, start: Day, language: Language): Promise<Menu> {
     const { kitchen } = this.city;
     const { guid } = school as Place;
     const doubt = asOf <= this.gate.now() - FRESH;
     const end = addDays(start, DAYS - 1);
-    const missing = old === undefined ? [] : [sayFrom({ at: asOf, old })];
+    const missing = old === undefined ? [] : [this.sayFrom({ at: asOf, old })];
     const groupsAt = old === undefined && { groupsAt: asOf };
     if (!groups.length) return { at: asOf, until: end, groups: [{ name: "", days: [] }], of: 1, undated: false, missing, ...groupsAt, language };
     const found: (AromiGroup & { at: number })[] = [];
