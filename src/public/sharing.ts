@@ -21,18 +21,46 @@ const current = new AsyncLocalStorage<string>();
 export const askingFor = <T>(caller: string, run: () => T): T => current.run(caller, run);
 const caller = (): string => current.getStore() ?? "";
 
-/** In the public server the only limits that are kept are the sources'. One caller gets half of what the others have left, so there's something for the next one. */
-export class SharedKept extends Kept {
-  override allow(limit: Limit): ReturnType<Kept["allow"]> {
-    const own = { ...limit, what: `${limit.what} by ${groupOf(caller())}` };
-    const all = this.used(limit);
-    if (all >= limit.most) return super.allow(limit);
-    const allowed = super.allow(limit, { ...own, most: Math.ceil((limit.most - (all - this.used(own))) / 2) });
-    if (allowed.ok) return allowed;
-    const source = SOURCES.find(({ id }) => limit.what.endsWith(` ${id}`))?.name ?? "This source";
-    throw new Tell(`${source} is asked at most ${limit.most} times an hour. Your assistant's internet address, and addresses counted together with yours, have used their share, and the rest is for others. Ask again after ${clock(this.now() + allowed.waitMs + 59_999)}.`);
+/**
+ * So many milliseconds until one caller has room for a request again, and 0 when
+ * it has now. It gets half of what the others have left, so there's something for
+ * the next one. `asked` are the requests so far, the oldest first.
+ */
+export function untilShare(asked: { at: number; mine: boolean }[], most: number, ms: number, now: number): number {
+  const counted = asked.filter(({ at }) => at > now - ms);
+  let mine = counted.filter((one) => one.mine).length;
+  let others = counted.length - mine;
+  const isFree = (): boolean => mine < Math.ceil((most - others) / 2);
+  if (isFree()) return 0;
+  for (const one of counted) {
+    if (one.mine) mine--;
+    else others--;
+    if (isFree()) return one.at + ms - now;
   }
-  private used = ({ what, ms }: Limit): number => (this.get<number[]>(`times ${what}`) ?? []).filter((at) => at > this.now() - ms).length;
+  return ms;
+}
+
+/** In the public server the only limits that are kept are the sources'. Each caller has its share of each. */
+export class SharedKept extends Kept {
+  override allow(...limits: Limit[]): ReturnType<Kept["allow"]> {
+    const by = groupOf(caller());
+    const all = limits.map((limit) => {
+      const own = { ...limit, what: `${limit.what} by ${by}` };
+      const mine = this.times(own);
+      const asked = this.times(limit).map((at) => {
+        const i = mine.indexOf(at);
+        if (i >= 0) mine.splice(i, 1);
+        return { at, mine: i >= 0 };
+      });
+      return { limit, own, isFull: asked.length >= limit.most, waitMs: untilShare(asked, limit.most, limit.ms, this.now()) };
+    });
+    const { limit, isFull, waitMs } = all.reduce((a, b) => (b.waitMs > a.waitMs ? b : a));
+    if (!waitMs) return super.allow(...limits, ...all.map(({ own }) => own));
+    if (isFull) return { ok: false, waitMs };
+    const source = SOURCES.find(({ id }) => limit.what.endsWith(` ${id}`))?.name ?? "This source";
+    throw new Tell(`${source} is asked at most ${limit.most} times an hour. Your assistant's internet address, and addresses counted together with yours, have used their share, and the rest is for others. Ask again after ${clock(this.now() + waitMs + 59_999)}.`);
+  }
+  private times = ({ what, ms }: Limit): number[] => (this.get<number[]>(`times ${what}`) ?? []).filter((at) => at > this.now() - ms);
 }
 
 /** For each source one at a time. The callers take turns, so nobody waits for all of somebody else's questions. */

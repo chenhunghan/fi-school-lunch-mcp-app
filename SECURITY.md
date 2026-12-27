@@ -70,10 +70,10 @@ The code also has a second server, for everybody and without a sign-in (`src/pub
 
 - **Anybody can ask it.** It has no PIN and no key, it knows nobody, and it gives everyone the same answers. Its recipes are only those under an open licence.
 - **What it keeps isn't encrypted.** Menus with the schools they're of, the lists, and the recipes are in a Durable Object inside the EU, as in the table above. Whoever runs the server can read them. An answer says when its menu was read, so anyone can see that somebody asked about that school in the last hours, but not who.
-- **It doesn't write down who asks.** To count requests it has internet addresses in memory only, for up to an hour. One address gets 200 requests a minute and 1,000 an hour, and all together 3,000 an hour. IPv6 addresses that begin with the same 48 bits count as one.
+- **It doesn't write down who asks.** To count requests it has internet addresses in memory only, for up to an hour. One address gets 200 requests a minute. All together get 3,000 an hour, and one address at most half of what the others have left of them. IPv6 addresses that begin with the same 48 bits count as one.
 - **It writes down when one of 64 groups of addresses made it ask a kitchen,** so that one caller gets at most half of what the others have left of an hour's requests. That counts for an hour, and is deleted within two, or later if nobody asks for anything new. Together with the time of a menu it shows which group that menu was read for, and not who.
 - **The counts of requests begin anew when its object ends,** which Cloudflare does after some seconds without a request, and at each deployment. The counts of what the kitchens were asked don't.
-- **The limits aren't a protection against a flood.** A refused request costs a part of the day too, and a few addresses together can use up an hour that's everybody's. Whoever runs one has to set a limit in front of it, at Cloudflare (`wrangler.public.jsonc`).
+- **The limits aren't a protection against a flood.** A refused request costs a part of the day too, so whoever runs one has to set a limit in front of it, at Cloudflare (`wrangler.public.jsonc`). That one stops only an address that asks very often within seconds. Against slow requests from several addresses there's only the half share: a few leave enough for the others, but some hundreds can use up everybody's hour.
 - **Another website can't ask it through your browser:** it takes only JSON, and gives no other site leave to send that.
 
 ## Text from the kitchens

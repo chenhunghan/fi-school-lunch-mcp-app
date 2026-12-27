@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { type Alone, Gate, HOUR } from "../../../src/data/gate.ts";
 import type { Send } from "../../../src/data/send.ts";
 import { SOURCES } from "../../../src/public/own.ts";
-import { askingFor, groupOf, SharedKept, turns } from "../../../src/public/sharing.ts";
+import { askingFor, groupOf, SharedKept, turns, untilShare } from "../../../src/public/sharing.ts";
 import { memory } from "../../support/setup.ts";
 
 const ONE = "192.0.2.1";
@@ -90,6 +90,58 @@ test("one source that's used up takes nothing from another, and the share comes 
   await at.ask(second, ONE);
   at.clock.at += 30 * MINUTE;
   expect(await at.all(first, ONE)).toEqual([1, expect.stringContaining("Ask again after 09:30.")]);
+});
+
+test("a caller is told the first moment at which its share has room, also when that's because of the others", async () => {
+  const [source] = SOURCES as [(typeof SOURCES)[number] & { most: number }];
+  const at = sharing();
+  for (const other of OTHERS) while (at.sent < source.most - 2 && (await at.ask(source, other).then(() => true, () => false)));
+  at.clock.at += 55 * MINUTE;
+  // It has one of the last two, which counts until 09:55. The others' end at 09:00
+  expect(await at.all(source, ONE)).toEqual([1, expect.stringMatching(/the rest is for others\. Ask again after 09:00\.$/)]);
+  at.clock.at += 5 * MINUTE - 1;
+  expect((await at.all(source, ONE))[0]).toBe(0);
+  at.clock.at += 1;
+  expect((await at.all(source, ONE))[0]).toBe(Math.ceil(source.most / 2) - 1);
+
+  // The other way round: the hour has room again at 09:00, but not for the one that has asked most
+  const last = sharing();
+  await last.ask(source, OTHERS[0]!);
+  last.clock.at += 10 * MINUTE;
+  await last.all(source, ONE);
+  for (const other of OTHERS) await last.all(source, other);
+  expect(last.sent).toBe(source.most);
+  expect((await last.all(source, ONE))[1]).toMatch(/It can go on after 09:10\.$/);
+  expect((await last.all(source, "a new one"))[1]).toMatch(/It can go on after 09:00\.$/);
+});
+
+test("the told moment is the first one, whoever has asked when", () => {
+  let seed = 7;
+  const random = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+  let waited = 0;
+  for (let i = 0; i < 2_000; i++) {
+    const [most, now] = [1 + random(30), 1_000];
+    const asked = Array.from({ length: random(most + 1) }, () => ({ at: random(now + 1), mine: random(2) === 0 })).sort((a, b) => a.at - b.at);
+    const wait = untilShare(asked, most, 900, now);
+    expect(untilShare(asked, most, 900, now + wait)).toBe(0);
+    if (wait) expect(untilShare(asked, most, 900, now + wait - 1)).toBe(1);
+    waited += wait ? 1 : 0;
+  }
+  expect(waited).toBeGreaterThan(200);
+});
+
+// The next project may give it two
+test("each of several limits is counted and shared, or none is", () => {
+  const { database } = memory();
+  const kept = new SharedKept(database, undefined, () => 0);
+  const [many, few] = [{ what: "asked many", most: 100, ms: HOUR }, { what: "asked few", most: 4, ms: MINUTE }];
+  const allow = (caller: string) => askingFor(caller, () => kept.allow(many, few));
+  for (let i = 0; i < 2; i++) expect(allow(ONE)).toEqual({ ok: true });
+  expect(() => allow(ONE)).toThrow(/Ask again after 02:01\.$/);
+  for (const other of OTHERS.slice(0, 2)) expect(allow(other)).toEqual({ ok: true });
+  expect(allow(OTHERS[2]!)).toEqual({ ok: false, waitMs: MINUTE });
+  expect(kept.get<number[]>("times asked many")).toHaveLength(4);
+  expect(kept.get<number[]>("times asked few")).toHaveLength(4);
 });
 
 test("what's older than an hour takes nothing from a share, also when newer times are kept with it", async () => {

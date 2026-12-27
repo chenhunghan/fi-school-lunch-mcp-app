@@ -1,6 +1,7 @@
 /** How many requests are answered, and how one is refused. */
 import packageJson from "../../package.json" with { type: "json" };
 import { MOST } from "./own.ts";
+import { untilShare } from "./sharing.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -22,16 +23,16 @@ export class LastHour {
   /** Counts a request, or gives what to tell and for how long */
   count(by: string, now = Date.now()): { why: string; waitMs: number } | undefined {
     this.asked = this.asked.filter(({ at }) => at > now - HOUR);
-    const own = this.asked.filter((one) => one.by === by);
-    const from = "from one internet address or network, and yours has sent them. Many people's assistants can share one.";
-    const full = [
-      { all: this.asked, most: MOST.fromAll, ms: HOUR, why: `${said(MOST.fromAll)} requests an hour, and it has.` },
-      { all: own, most: MOST.fromOne, ms: HOUR, why: `${said(MOST.fromOne)} requests an hour ${from}` },
-      { all: own.filter(({ at }) => at > now - MINUTE), most: MOST.inMinute, ms: MINUTE, why: `${said(MOST.inMinute)} requests a minute ${from}` },
-    ]
-      .filter(({ all, most }) => all.length >= most)
-      .map(({ all, most, ms, why }) => ({ why: `This public server answers at most ${why}`, waitMs: all.at(-most)!.at + ms - now }));
-    if (full.length) return full.reduce((a, b) => (b.waitMs > a.waitMs ? b : a));
+    const hour = this.asked.map((one) => ({ at: one.at, mine: one.by === by }));
+    const minute = hour.filter(({ at, mine }) => mine && at > now - MINUTE);
+    const shared = "Many people's assistants can share one.";
+    const all = `This public server answers at most ${said(MOST.fromAll)} requests an hour, and`;
+    const waits = [
+      { waitMs: untilShare(hour, MOST.fromAll, HOUR, now), why: hour.length >= MOST.fromAll ? `${all} it has.` : `${all} one internet address or network gets half of what the others have left of them. Yours has used that. ${shared}` },
+      { waitMs: minute.length < MOST.inMinute ? 0 : minute.at(-MOST.inMinute)!.at + MINUTE - now, why: `This public server answers at most ${said(MOST.inMinute)} requests a minute from one internet address or network, and yours has sent them. ${shared}` },
+    ];
+    const longest = waits.reduce((a, b) => (b.waitMs > a.waitMs ? b : a));
+    if (longest.waitMs) return longest;
     this.asked.push({ by, at: now });
     return undefined;
   }

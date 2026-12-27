@@ -52,9 +52,12 @@ describe("who's counted", () => {
 });
 
 describe("the last hour", () => {
-  /** So many requests of one address, spread over the hour that ends with `until` */
-  const spread = (hour: LastHour, by: string, n: number, until: number) => {
-    for (let i = 0; i < n; i++) expect(hour.count(by, until - HOUR + 1 + Math.floor((i * (HOUR - 1)) / n))).toBeUndefined();
+  const all = MOST.fromAll.toLocaleString("en");
+  /** One request of this address after another, at most as many as it may send in a minute, until it's refused */
+  const most = (hour: LastHour, by: string, now: number): number => {
+    let n = 0;
+    while (n < MOST.inMinute && !hour.count(by, now)) n++;
+    return n;
   };
 
   test("one address gets its number in a minute, and the others get theirs", () => {
@@ -67,23 +70,40 @@ describe("the last hour", () => {
     expect(hour.count("a", MINUTE)).toMatchObject({ waitMs: 10_000 });
   });
 
-  test("and its number in an hour, however it spreads them", () => {
+  test("and in an hour half of what the others have left, however it spreads them", () => {
     const hour = new LastHour();
-    spread(hour, "a", MOST.fromOne, HOUR);
-    expect(hour.count("a", HOUR)).toEqual({ waitMs: 1, why: expect.stringContaining(`at most ${MOST.fromOne.toLocaleString("en")} requests an hour from one internet address`) });
-    expect(hour.count("b", HOUR)).toBeUndefined();
-    expect(hour.count("a", HOUR + 1)).toBeUndefined();
-    expect(hour.count("a", HOUR + 1)?.waitMs).toBeGreaterThan(1);
+    let [a, b] = [0, 0];
+    for (let now = 0; now < 30 * MINUTE; now += MINUTE) a += most(hour, "a", now);
+    expect(a).toBe(MOST.fromAll / 2);
+    expect(hour.count("a", 30 * MINUTE)).toEqual({ waitMs: 30 * MINUTE, why: `This public server answers at most ${all} requests an hour, and one internet address or network gets half of what the others have left of them. Yours has used that. Many people's assistants can share one.` });
+    for (let now = 30 * MINUTE; now < HOUR; now += MINUTE) b += most(hour, "b", now);
+    expect(b).toBe(MOST.fromAll / 4);
+    // Its first ones have ended, but it still has more than half of what the other one leaves now
+    expect(hour.count("a", HOUR)).toMatchObject({ waitMs: MINUTE });
+    expect(hour.count("a", HOUR + MINUTE)).toBeUndefined();
+  });
+
+  // Three with 1,000 each once had all of it, and a rule in front that looks at 10 seconds doesn't notice them
+  test("a few addresses that ask all the time, and slowly, keep nobody out", () => {
+    const hour = new LastHour();
+    const refused = { greedy: 0, parent: 0 };
+    for (let now = 0; now < 5 * HOUR; now += 3_500) {
+      for (const greedy of ["a", "b", "c"]) if (hour.count(greedy, now)) refused.greedy++;
+      // Every 7 minutes a question, and what an assistant sends with it
+      if (now % (7 * MINUTE) < 3_500) for (let i = 0; i < 5; i++) if (hour.count(`parent ${now}`, now)) refused.parent++;
+    }
+    expect(refused.greedy).toBeGreaterThan(0);
+    expect(refused.parent).toBe(0);
   });
 
   test("whoever is refused isn't counted, so waiting helps, and the longest wait is told", () => {
     const hour = new LastHour();
     let from = 0;
-    for (let left = MOST.fromAll; left > 0; left -= MOST.inMinute, from++) for (let i = 0; i < Math.min(MOST.inMinute, left); i++) expect(hour.count(`${from}`, from * 1_000)).toBeUndefined();
+    for (let left = MOST.fromAll; left > 0; from++) left -= most(hour, `${from}`, from * 1_000);
     const now = from * 1_000;
-    expect(hour.count("new", now)).toEqual({ waitMs: HOUR - now, why: expect.stringContaining(`at most ${MOST.fromAll.toLocaleString("en")} requests an hour, and it has`) });
-    // This address could go on in a minute, but the server has no room before the hour is over
-    expect(hour.count("1", now)).toMatchObject({ waitMs: HOUR - now });
+    expect(hour.count("new", now)).toEqual({ waitMs: HOUR - now, why: `This public server answers at most ${all} requests an hour, and it has.` });
+    // This address could go on in a minute, but the server has no room before the hour is over, and first for those who have asked less
+    expect(hour.count("1", now)).toMatchObject({ waitMs: HOUR + 1_000 - now });
     for (let i = 0; i < 100; i++) hour.count("new", now);
     expect(hour.count("new", HOUR)).toBeUndefined();
   });
@@ -102,7 +122,6 @@ describe("the last hour", () => {
     for (const [language, text] of Object.entries(about.limits)) for (const most of Object.values(MOST)) expect(text).toContain(most.toLocaleString(language));
     // With room for the pages, for refusals and for another server in the account
     expect(MOST.fromAll * 24).toBeLessThanOrEqual(75_000);
-    expect(MOST.fromOne * 2).toBeLessThan(MOST.fromAll);
   });
 });
 
@@ -159,7 +178,11 @@ describe("on the built server", () => {
 
   test("all together get no more than the day has room for", async () => {
     const at = await publicServer();
-    for (let left = MOST.fromAll, i = 1; left > 0; left -= MOST.inMinute, i++) expect(await at.pings(Math.min(left, MOST.inMinute), `192.0.2.${i}`)).toBe(200);
+    for (let left = MOST.fromAll, i = 1; left > 0; i++) {
+      const n = Math.min(Math.ceil(left / 2), MOST.inMinute);
+      expect(await at.pings(n, `192.0.2.${i}`)).toBe(200);
+      left -= n;
+    }
     const res = await at.send(ping, OTHER);
     expect([res.status, Number(res.headers.get("Retry-After")) > 3_000]).toEqual([429, true]);
     expect(await res.text()).toContain(`This public server answers at most ${MOST.fromAll.toLocaleString("en")} requests an hour, and it has. Try again in `);
