@@ -52,4 +52,8 @@ export const ELSEWHERE: Elsewhere[] = [
 ];
 
 /** Without those that a kitchen's own list has by now: the page is older than the lists. */
-export const stillElsewhere = (live: School[]): Elsewhere[] => ELSEWHERE.filter((e) => !live.some((s) => s.city === e.city && covers(s, `${e.name} ${e.building ?? ""}`)));
+export const stillElsewhere = (live: School[]): Elsewhere[] =>
+  ELSEWHERE.filter((e) => {
+    const isIt = covers(`${e.name} ${e.building ?? ""}`);
+    return !live.some((s) => s.city === e.city && isIt(s));
+  });
