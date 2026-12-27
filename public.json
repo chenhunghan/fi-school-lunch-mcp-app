@@ -114,7 +114,7 @@
   ],
   "limits": {
     "en": "Free, without an account, and shared by everyone. One internet address or network gets up to 200 requests a minute. All together get 3,000 an hour, and one gets at most half of what the others have left of them. Each kitchen's service is asked only so often, so in a busy hour a menu that nobody has asked for yet may have to wait. Menus are up to 3 hours old, and the lists of a school's groups up to a week.",
-    "fi": "Maksuton, ilman tunnuksia ja kaikille yhteinen. Yhdestä IP-osoitteesta tai verkosta voi tehdä enintään 200 pyyntöä minuutissa. Kaikista yhteensä niitä voi tehdä 3 000 tunnissa, ja yhdestä enintään puolet siitä, mitä muilta on jäänyt. Kunkin keittiön palvelusta haetaan tietoja vain rajallisesti, joten vilkkaana hetkenä voit joutua odottamaan ruokalistaa, jota kukaan ei ole vielä kysynyt. Ruokalistat ovat enintään 3 tuntia vanhoja ja tiedot koulun ruokailuryhmistä enintään viikon."
+    "fi": "Maksuton, ilman tunnuksia ja kaikille yhteinen. Yhdestä IP-osoitteesta tai verkosta voi tehdä enintään 200 pyyntöä minuutissa. Kaikista yhteensä niitä voi tehdä enintään 3 000 tunnissa, ja yhdestä enintään puolet siitä, mitä muilta on jäänyt käyttämättä. Kunkin keittiön palvelusta haetaan tietoja vain rajallisesti, joten vilkkaana hetkenä voit joutua odottamaan ruokalistaa, jota kukaan ei ole vielä kysynyt. Ruokalistat ovat enintään 3 tuntia vanhoja ja tiedot koulun ruokailuryhmistä enintään viikon."
   },
   "cannot": {
     "en": [

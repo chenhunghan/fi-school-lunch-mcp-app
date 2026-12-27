@@ -71,7 +71,7 @@ const WORDS = {
     runs: "Kuka tätä palvelinta ylläpitää, ja mitkä ovat oikeutesi",
     rights: "/fi/privacy",
     own: "Oma kopio",
-    copy: `Kuka tahansa voi ottaa maksutta käyttöön oman kopion tästä palvelimesta. Sen rajoituksia ei tarvitse jakaa muiden kanssa: [ohje](${REPOSITORY}#readme).`,
+    copy: `Kuka tahansa voi ottaa maksutta käyttöön oman kopion tästä palvelimesta, jolloin hakuja ei tarvitse jakaa muiden kanssa: [ohje](${REPOSITORY}#readme).`,
   },
 } satisfies Record<Language, Record<string, string>>;
 
