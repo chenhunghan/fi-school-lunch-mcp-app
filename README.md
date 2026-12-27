@@ -114,6 +114,17 @@ For another assistant, add a local (stdio) MCP server there, with the command `n
 
 **To delete it,** run `node dist/index.js reset` in the folder, which deletes what it kept. Then remove the server from your assistant, and delete the folder.
 
+## A server for everybody
+
+The code also has a public server, which anyone can use without a PIN. Your own copy isn't one, and no setting makes it one. What's different there:
+
+- There's nothing to sign in to and nothing to set.
+- Everybody shares its limits, so in a busy hour a menu that nobody has asked for yet may have to wait.
+- Its recipes are only Palvelukeskus Helsinki's own, whose licence lets everyone pass them on.
+- What it keeps isn't encrypted. It doesn't keep who asks: [SECURITY.md](SECURITY.md#the-public-server).
+
+How to run one is in [wrangler.public.jsonc](wrangler.public.jsonc).
+
 ## Who learns what
 
 - **The kitchen's service learns which school** and which days somebody asks about, and nothing about who asks or why.

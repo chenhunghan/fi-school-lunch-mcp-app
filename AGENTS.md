@@ -27,7 +27,7 @@ Shared by both versions:
 - `src/data/gate.ts`: the only way to a service: limits, pauses after a failure, what's kept and for how long. A no is for the whole host, at once. Silence and 5xx are for that list, or for everything about that school, and for the whole kitchen only when a second one fails within two minutes. Any other failure, and every one of an `extra` (codes, ingredients), is for that question only. `send.ts` sends.
 - `src/data/recipes.ts`: the four sites with recipes, each a `Cookbook`, and what's a heading, an ingredient or a step on their pages. `blocks.ts` reads a page and drops no text but captions and scripts. Lines that aren't understood stay where they are.
 - `src/recipes.ts`: which recipe fits a name, and what `lunch_recipe` says.
-- `src/schools.ts`: finding a school, with Finnish endings. `src/when.ts`: days and times in Finland. `src/text.ts`: others' texts made safe.
+- `src/schools.ts`: finding a school, with Finnish endings, by the first eight words. It has to stay cheap: in the public server everybody waits for it. `src/when.ts`: days and times in Finland. `src/text.ts`: others' texts made safe.
 - `src/answers.ts`: what the tools say. `src/server.ts`: the tools and the instructions for assistants.
 - `src/kept.ts`: what's remembered: values by name, each until its time, in SQLite. Synchronous, so nothing comes between reading and writing. A name that shows a school goes through `named()`.
 
@@ -49,8 +49,10 @@ For everybody, `src/public`: a second Worker, without a sign-in and with the sam
 - It's a Worker, a class and an object of its own (`wrangler.public.jsonc`, with how to deploy it), and never a setting of a person's own server: one mistake would open that. `test/worker/public/apart.test.ts` keeps them apart. The domain and the list that it's in stay out of this repository.
 - `public.json` (and `public.schema.json`) says what it is, in English and Finnish. The page, the server card and whoever lists the server take their texts from there.
 - `own.ts` has all that's only this project's: the limits' numbers, the sources, and whose recipes are given to everyone. That's only a source under an open licence. The other files, and their tests but `lunch.test.ts`, name no source, tool or town, so that another project can take them unchanged. Keep it so.
-- `limits.ts`: requests of an hour, by address and together, only in memory. `sharing.ts`: one caller gets half of a source's hour. That's in the storage, because Cloudflare ends an idle object after some seconds, but by one of 64 groups. Never write an address to the storage, also not hashed, nor a row for a request: the free plan counts them.
-- `caller.ts` alone decides who's counted.
+- `index.ts` refuses what isn't JSON, and a list of several questions, before the object hears of it. One question can't come near the 50 requests that Cloudflare allows for a request (`lunch.test.ts`).
+- `limits.ts`: requests of a minute and of an hour, by address and together, only in memory. The minute's number is set by the computing time of the dearest question: measure it again when a tool gets dearer. `sharing.ts`: one caller gets half of what the others have left of a source's hour. That's in the storage, because Cloudflare ends an idle object after some seconds, but by one of 64 groups. Never write an address to the storage, also not hashed, nor a row for a request: the free plan counts them.
+- `caller.ts` alone decides who's counted: an address, or the first 48 bits of an IPv6 one.
+- What `noted` in `pages.ts` and `SECURITY.md` say about who's remembered, and for how long, must stay exactly true.
 - How much a busy day asks of the kitchens: `docs/sources.md`.
 
 ## Adding a kitchen
@@ -73,4 +75,4 @@ For everybody, `src/public`: a second Worker, without a sign-in and with the sam
 - A pressed button says that its answer is on its way (`BUSY_SCRIPT` in `src/worker/html.ts`, on every page with a form). Every form must work without the script.
 - Exact versions in package.json, the newest MCP SDK, few packages.
 - `server.json` is the entry in the official MCP registry. The job `registry` in the release workflow sends it at each release (GitHub's sign-in, no token). It leads only to the README, and an entry can't be erased.
-- Comments only for a why that isn't obvious. Conventional commits: release-please makes the releases from them. What changes nothing in people's own copies is `chore(public)`, `refactor`, `test` or `docs`, which make no release.
+- Comments only for a why that isn't obvious. Conventional commits: release-please makes the releases from them. A change to only the public server is `fix(public)` or `feat(public)`, so that it's released and whoever runs one can deploy it. People's own copies then get an update that changes nothing for them. `chore`, `refactor`, `test` and `docs` make no release.

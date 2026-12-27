@@ -1,6 +1,6 @@
 # Security
 
-What this program protects, and what it can't, on [your own computer](#on-your-own-computer) and [on Cloudflare](#on-cloudflare).
+What this program protects, and what it can't, on [your own computer](#on-your-own-computer) and [on Cloudflare](#on-cloudflare), and what's different on [a public server](#the-public-server).
 
 ## Reporting a problem
 
@@ -62,6 +62,18 @@ The program has no address of its own: only the assistant that started it can ta
 - Cloudflare's logs are off for this Worker, and it writes nothing to them.
 
 **Updates.** With the update workflow, your server takes each new release of this repository. Whoever controls the repository can change what your server does.
+
+## The public server
+
+The code also has a second server, for everybody and without a sign-in (`src/public`). It's no part of your own copy, and no setting opens yours. What's different there:
+
+- **Anybody can ask it.** It has no PIN and no key, it knows nobody, and it gives everyone the same answers. Its recipes are only those under an open licence.
+- **What it keeps isn't encrypted.** Menus with the schools they're of, the lists, and the recipes are in a Durable Object inside the EU, as in the table above. Whoever runs the server can read them. An answer says when its menu was read, so anyone can see that somebody asked about that school in the last hours, but not who.
+- **It doesn't write down who asks.** To count requests it has internet addresses in memory only, for up to an hour. One address gets 200 requests a minute and 1,000 an hour, and all together 3,000 an hour. IPv6 addresses that begin with the same 48 bits count as one.
+- **It writes down when one of 64 groups of addresses made it ask a kitchen,** so that one caller gets at most half of what the others have left of an hour's requests. That counts for an hour, and is deleted within two, or later if nobody asks for anything new. Together with the time of a menu it shows which group that menu was read for, and not who.
+- **The counts of requests begin anew when its object ends,** which Cloudflare does after some seconds without a request, and at each deployment. The counts of what the kitchens were asked don't.
+- **The limits aren't a protection against a flood.** A refused request costs a part of the day too, and a few addresses together can use up an hour that's everybody's. Whoever runs one has to set a limit in front of it, at Cloudflare (`wrangler.public.jsonc`).
+- **Another website can't ask it through your browser:** it takes only JSON, and gives no other site leave to send that.
 
 ## Text from the kitchens
 

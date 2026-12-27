@@ -74,18 +74,25 @@ Four sites with home-size recipes, all plain web pages without a schema.org `Rec
 
 ## What a busy day asks
 
-The limits in `src/data/gate.ts` were set for one family. The public server (`src/public`) has the same ones for everybody, because what one person asked for is there for the next one for 3 hours. This is an estimate, with the schools as counted on 25 December 2026. Nothing of it has been measured.
+The limits in `src/data/gate.ts` were set for one family. The public server (`src/public`) has the same ones for everybody, because what one person asked for is there for the next one for 3 hours. This is an estimate, with the schools as counted on 25 December 2026. Nothing of it has been measured at the real services.
 
-A school that nobody has asked about lately costs two requests at Aromi (its groups and its menu) and one at the others. The lists of schools and what the codes mean add a few a day.
+A school's menu is one request every 3 hours at most. At Aromi its groups are one more, once a day. The lists of schools and what the codes mean add a few a day.
 
-| Service | Schools | If all of them are asked about every 3 hours | Limit an hour | So many new schools fit into an hour |
+| Service | Schools | If all of them are asked about in all hours | Limit an hour | So many new schools fit into an hour |
 | --- | --- | --- | --- | --- |
-| Helsinki | 119 | 79 an hour | 60 | 30 |
-| Espoo and Vantaa | 76 + 66 | 95 an hour | 60 | 30 |
+| Helsinki | 119 | 45 an hour | 60 | 30, or 60 whose groups are known |
+| Espoo and Vantaa | 76 + 66 | 53 an hour | 60 | the same |
 | Palmia | about 98 | 33 an hour | 40 | 40 |
 | Kauniainen | one menu | 1 an hour | 30 | all |
 | Palvelukeskus Helsinki | one page | 1 a week | 10 | all |
 
-- All schools in all hours is more than will ever be asked. The evening before a school day is the likely peak, and there 30 new schools an hour can be too few for Helsinki, and for Espoo and Vantaa. Then the answer says when to ask again.
-- One caller gets half: 15 new schools an hour at Aromi. Some assistants' companies send everybody's requests from few addresses, so they meet this first.
-- The limits stay as they are until one is seen to be full. Then, in this order: keep a school's groups for a day, which halves what Aromi is asked. Keep menus for 6 hours in the public server. Only after that, a higher limit for Espoo and Vantaa, whose service answers for two cities: 90 an hour, which is one request in 40 seconds.
+- Spread over the day, all of it fits. The evening before a school day is the likely peak, and there 30 new schools an hour can be too few for Helsinki, and for Espoo and Vantaa. Then the answer says when to ask again.
+- One caller gets half of what the others have left: of 60 the first gets 30, the next 15, then 8. Some assistants' companies send everybody's requests from few addresses, so they meet this first. 40 families behind one address, each with another school, tried with the imitated services on 27 December 2026:
+
+  | | All 40 in Helsinki | In all towns |
+  | --- | --- | --- |
+  | The first time in a day | 14 get their menu, 29 an hour later, all after two | 37, and all an hour later |
+  | Later on that day, when the groups are known | 30 | all |
+
+- The groups are kept for exactly a day, so a routine at the same time every day finds them gone, and that's the first line again.
+- The limits stay as they are until one is seen to be full. The next step then is to keep menus for 6 hours in the public server. After that, to keep the groups until the week ends: they're read again anyway when a menu is empty or fails. Only then a higher limit for Espoo and Vantaa, whose service answers for two cities: 90 an hour, which is one request in 40 seconds.
