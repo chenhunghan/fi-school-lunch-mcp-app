@@ -249,7 +249,7 @@ class Aromi implements Source {
     const end = addDays(start, DAYS - 1);
     const missing = old === undefined ? [] : [sayFrom({ at: asOf, old })];
     const groupsAt = old === undefined && { groupsAt: asOf };
-    if (!groups.length) return { at: asOf, until: end, groups: [{ name: "the school", days: [] }], of: 1, undated: false, missing, ...groupsAt, language };
+    if (!groups.length) return { at: asOf, until: end, groups: [{ name: "", days: [] }], of: 1, undated: false, missing, ...groupsAt, language };
     const found: (AromiGroup & { at: number })[] = [];
     let failed: Tell | undefined;
     let undated = false;

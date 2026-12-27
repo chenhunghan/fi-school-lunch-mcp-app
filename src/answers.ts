@@ -40,6 +40,7 @@ const dayOf = (group: Group, day: Day): DayMenu | undefined => group.days.find((
 const mealsOn = (group: Group, day: Day): Meal[] => dayOf(group, day)?.meals ?? [];
 /** Told once: the same dishes, whose codes mean the same */
 const alike = (a: Group, b: Group, days: Day[]): boolean => same(a.codes, b.codes) && days.every((day) => same(mealsOn(a, day), mealsOn(b, day)) && dayOf(a, day)?.unread === dayOf(b, day)?.unread);
+const BEFORE = ", which this school had before";
 const isOne = (days: Day[]): string => (days.length === 1 ? "is" : "are");
 
 /** Helsinki calls both lunches "Lounas", one of them with a full stop */
@@ -204,6 +205,9 @@ export class Answers {
     const say = (list: Day[], rest: Day[]): string => {
       const left = rest.filter((day) => !isWeekend(day) || known.includes(day));
       const groups = menu.groups.filter((g) => !g.before || list.some((day) => dayOf(g, day)));
+      // An earlier group's lunch may not be served any more, so what the ones of now have on these days is told too
+      const earlier = groups.some((g) => g.before);
+      const who = (names: string[], { before }: Group) => (names.some(Boolean) ? `${names.join(" and ")}${before ? BEFORE : earlier ? ", which this school has now" : ""}` : "the school as it is now");
       const eaten = groups.map((group) => ({ group, dishes: list.flatMap((day) => mealsOn(group, day)).flatMap((m) => m.dishes) }));
       const kinds: { names: string[]; group: Group }[] = [];
       for (const group of groups) {
@@ -218,8 +222,9 @@ export class Answers {
         ...outside,
         before.length > 0 && this.without(menu, before),
         ...kinds.flatMap(({ names, group }) => {
-          const days = this.days(menu, group, list, known);
-          return [...(alone || !days.length ? [] : ["", `For ${names.join(" and ")}${group.before ? ", which this school had before" : ""}:`]), ...days];
+          // The next lunch of the ones of now is their own
+          const days = this.days(earlier ? { ...menu, groups: menu.groups.filter((g) => !g.before) } : menu, group, list, known);
+          return [...(alone || !days.length ? [] : ["", `For ${who(names, group)}:`]), ...days];
         }),
         "",
         explain(source, eaten),
@@ -266,8 +271,8 @@ export class Answers {
   private days(menu: Menu, group: Group, list: Day[], known: Day[]): string[] {
     const cooked = list.filter((day) => mealsOn(group, day).length);
     const unread = list.filter((day) => dayOf(group, day)?.unread);
-    // A day that only a group before has says nothing about the others, nor the other days about that one
-    const without = group.before ? [] : list.filter((day) => !dayOf(group, day) && !menu.groups.some((g) => g.before && dayOf(g, day)));
+    // Of an earlier group there are only the days that no other one has
+    const without = group.before ? [] : list.filter((day) => !dayOf(group, day));
     const free = without.filter((day) => !isWeekend(day));
     const next = cooked.length ? undefined : known.find((day) => day > list.at(-1)! && menu.groups.some((g) => mealsOn(g, day).length));
     const more = next ? ` The next one is ${sayDay(next)}.` : "";
@@ -307,7 +312,9 @@ export class Answers {
     // The name itself, or else all that begin with it, or else all that have it somewhere
     const right = [3, 1, 0.5].map((least) => every.filter((e) => e.fit >= least)).find((some) => some.length) ?? [];
     const missing = [...lists, ...this.unread(menu, [day])];
-    if (!right.length) return lines(notAll(missing), `No dish matches ${own(tidy(named), 60, true)} on ${sayDay(day)}. That day has: ${names.join(", ")}.`);
+    // On one day they're all earlier groups, or none is
+    const earlier = cooking.filter(({ group }) => group.before).map(({ group }) => group.name);
+    if (!right.length) return lines(notAll(missing), `No dish matches ${own(tidy(named), 60, true)} on ${sayDay(day)}. That day has${earlier.length ? `, for ${earlier.join(" and ")}${BEFORE}` : ""}: ${names.join(", ")}.`);
 
     const meals = [...new Set(right.map((e) => e.meal))];
     if (meals.length > MOST_MEALS) missing.push(`It's in ${meals.length} meals, and only ${MOST_MEALS} were looked at.`);
@@ -319,7 +326,7 @@ export class Answers {
       at = Math.min(at, read);
       for (const { n, called, group } of mine) {
         const dish = dishes[n]!;
-        const place = menu.groups.length > 1 ? `${called} (${group.name})` : called;
+        const place = menu.groups.length > 1 ? `${called} (${group.name}${group.before ? BEFORE : ""})` : called;
         const before = told.find((t) => same(t.dish, dish) && same(t.group.codes, group.codes));
         if (!before) told.push({ dish, group, called: [place] });
         else if (!before.called.includes(place)) before.called.push(place);

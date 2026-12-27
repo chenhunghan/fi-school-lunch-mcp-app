@@ -559,38 +559,47 @@ describe("a school's groups, which hardly change", () => {
     return at;
   };
 
-  test("a menu that the old group still has isn't called unpublished, and says whose it is", async () => {
+  test("a menu that the old group still has is told, and that it's not the new one's", async () => {
     const at = await newTerm();
     const text = await at.answers.menu({ school: SCHOOL, from: "2027-01-07", to: "2027-01-15" });
-    expect(text).not.toMatch(/No menu is published|NOT ALL/);
-    expect(text).toMatch(/\nFor Syksy, which this school had before:\n\nThursday 7 January 2027\n[\s\S]*\nFriday 8 January 2027\n[\s\S]*\nFor Uusi:\n\nMonday 11 January 2027\n[\s\S]*\nFriday 15 January 2027\n/);
+    expect(text).not.toContain("NOT ALL");
+    // It can be a day off for the group that the school has now
+    expect(text).toMatch(/\nFor Syksy, which this school had before:\n\nThursday 7 January 2027\n[\s\S]*\nFriday 8 January 2027\n[\s\S]*\nFor Uusi, which this school has now:\nNo menu is published for Thu 7 – Fri 8 January\. It may be a holiday, or not published yet: the kitchen doesn't say which\.\n\nMonday 11 January 2027\n[\s\S]*\nFriday 15 January 2027\n/);
     expect(text.match(/\w+day \d+ January 2027/g)).toHaveLength(7);
     // One of its dishes is asked for as the old group's
     at.hosts.heard = [];
-    expect(await at.answers.dish({ school: SCHOOL, dish: "pata", day: "2027-01-08" })).toContain("Ingredients, as the kitchen gives them");
+    const dish = await at.answers.dish({ school: SCHOOL, dish: "pata", day: "2027-01-08" });
+    expect(dish).toContain("Ingredients, as the kitchen gives them");
+    expect(dish.match(/, in .*/g)).toEqual([", in Kasvislounas (Syksy, which this school had before)", ", in Lounas (Syksy, which this school had before)"]);
     expect(at.hosts.heard.map((h) => /"Name":"(\w+)"/.exec(h.body)?.[1])).toEqual(["Syksy", "Syksy"]);
     // The next question gets the same answer, from what's kept
     at.hosts.heard = [];
     expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-07", to: "2027-01-15" })).toBe(text);
     expect(at.hosts.heard).toEqual([]);
+    const no = (day: Day) => at.answers.dish({ school: SCHOOL, dish: "Zzz", day });
+    expect(await no("2027-01-08")).toMatch(/^No dish matches "Zzz" on Fri 8 January\. That day has, for Syksy, which this school had before: Linssipata, /);
     // Days that only the new one has are told as always
+    expect(await no("2027-01-11")).toMatch(/^No dish matches "Zzz" on Mon 11 January\. That day has: Linssipata, /);
+    expect(await at.answers.dish({ school: SCHOOL, dish: "Linssipata", day: "2027-01-11" })).toMatch(/, in Kasvislounas( \(Uusi\))?\n/);
     expect(await at.answers.menu({ school: SCHOOL, when: "next_week" })).not.toMatch(/Syksy|Uusi|No menu/);
   });
 
-  test("the next lunch can be the old group's, and only what neither has is called unpublished", async () => {
+  test("the next lunch can be the old group's, and the new one's days are its own", async () => {
     const at = await newTerm();
     at.hosts.cooked = (day, _, group) => (group === (day < "2027-01-12" ? "Syksy" : "Uusi") && !["2027-01-08", "2027-01-13"].includes(day) ? cooked(day) : undefined);
     const text = await at.answers.menu({ school: SCHOOL });
-    expect(text).toMatch(/No menu is published for Fri 8 January\. [\s\S]*For Syksy, which this school had before:\n\nMonday 11 January 2027\n/);
-    expect(text).not.toContain("Uusi");
-    expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-07", to: "2027-01-15" })).toMatch(/For Uusi:\nNo menu is published for Fri 8 January, Wed 13 January\. /);
+    expect(text).toMatch(/No menu is published for Fri 8 January\. [\s\S]*For Syksy, which this school had before:\n\nMonday 11 January 2027\n[\s\S]*\nFor Uusi, which this school has now:\nNo menu is published for Mon 11 January\. .* The next one is Tue 12 January\.\n/);
+    expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-07", to: "2027-01-15" })).toMatch(/For Uusi, which this school has now:\nNo menu is published for Thu 7 – Mon 11 January, Wed 13 January\. /);
+    // Whoever asks for the old one's next lunch is told whose it is. For the new one it's another day
+    expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-07" })).toMatch(/For Uusi, which this school has now:\nNo menu is published for Thu 7 January\. .* The next one is Tue 12 January\.\n/);
+    expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-08" })).toMatch(/\nNo menu is published for Fri 8 January\. .* The next one is Mon 11 January\.\n/);
     const rest = await at.answers.menu({ school: SCHOOL, from: "2027-01-12", to: "2027-01-15" });
     expect(rest).toContain("No menu is published for Wed 13 January.");
     expect(rest).not.toMatch(/Syksy|Uusi/);
     // Nor when the school has no groups at all any more
     at.hosts.restaurants.vantaa.find((r) => r.UniqueCode === "EsimKO")!.groups = [];
     at.clock.at += LATER;
-    expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-08", to: "2027-01-12" })).toMatch(/For Uusi, which this school had before:\n\nTuesday 12[\s\S]*\nFor the school:\nNo menu is published for Fri 8 – Mon 11 January\. /);
+    expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-08", to: "2027-01-12" })).toMatch(/For Uusi, which this school had before:\n\nTuesday 12[\s\S]*\nFor the school as it is now:\nNo menu is published for Fri 8 – Tue 12 January\. /);
   });
 
   test("the time is that of the older menu, when only the new group's was read again", async () => {
@@ -598,7 +607,7 @@ describe("a school's groups, which hardly change", () => {
     const { cooked: usual } = at.hosts;
     at.hosts.cooked = (day, where, group) => (group === "Uusi" ? undefined : usual(day, where, group));
     const menu = () => at.answers.menu({ school: SCHOOL, from: "2027-01-08", to: "2027-01-11" });
-    expect(await menu()).toMatch(/Friday 8 January 2027[\s\S]*No menu is published for Mon 11 January\. [\s\S]*, read 14:00/);
+    expect(await menu()).toMatch(/Friday 8 January 2027[\s\S]*No menu is published for Fri 8 – Mon 11 January\. [\s\S]*, read 14:00/);
     // Nothing is kept for an hour, and a menu for three
     at.hosts.cooked = usual;
     at.clock.at += 1.5 * HOUR;
@@ -648,7 +657,7 @@ describe("a school's groups, which hardly change", () => {
     place.groups = ["Uusi"];
     two.clock.at += LATER;
     two.hosts.instead = (h) => (h.body.includes('"Name":"Lukio"') ? { status: 500 } : undefined);
-    expect(await two.answers.menu({ school, from: "2027-01-08", to: "2027-01-12" })).toMatch(/^NOT ALL: The menu for Lukio is missing: [\s\S]*\nFor Ylakoulu, which this school had before:\n\nFriday 8 [\s\S]*\nFor Uusi:\nNothing was found for Tue 12 January, [^\n]*\n\nMonday 11 /);
+    expect(await two.answers.menu({ school, from: "2027-01-08", to: "2027-01-12" })).toMatch(/^NOT ALL: The menu for Lukio is missing: [\s\S]*\nFor Ylakoulu, which this school had before:\n\nFriday 8 [\s\S]*\nFor Uusi, which this school has now:\nNothing was found for Fri 8 January, Tue 12 January, [^\n]*\n\nMonday 11 /);
   });
 
   test("the old group's codes are explained by its own legend", async () => {
