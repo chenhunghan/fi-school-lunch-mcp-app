@@ -191,7 +191,7 @@ test("the page and SECURITY.md say what's kept of a school, who sees it, and wha
     fi: [/3 tuntia/, /15 päivää/, /Palvelimen ylläpitäjä näkee .*mistä kouluista on kysytty/, /minkä aterioiden ainesosia/, /ei sitä, mitä kirjoitit tai kuka olet/, /Säilytetty vastaus tulee nopeammin/, /kun keittiöltä ei voi kysyä, saatavilla on vain säilytetty ruokalista/, /eivät koskaan sitä, kuka/, /Kun koulun ryhmät ovat vaihtuneet, .*viikon ajan/],
   };
   for (const l of ["en", "fi"] as const) for (const said of says[l]) expect(KEPT[l]).toMatch(said);
-  for (const said of [/not when it was read/, /comes faster/, /When a kitchen can't be asked/, /which this school had before/, /but never who/]) expect(security).toMatch(said);
+  for (const said of [/not when it was read/, /comes faster/, /When a kitchen can't be asked/, /which this school had before/, /but never who/, /can restore what was deleted for up to 30 days/]) expect(security).toMatch(said);
 });
 
 test("neither asks nor names the sites whose recipes aren't under an open licence", async () => {
