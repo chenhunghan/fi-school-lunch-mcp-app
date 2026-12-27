@@ -1,10 +1,10 @@
 /** What the tools say, over imitated kitchens and a clock that the test moves. */
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { describe, expect, test } from "vitest";
-import { CGI, HELSINKI, type Heard, MEALDOO, PALMIA } from "./emulator/hosts.ts";
+import { describe, expect, test, vi } from "vitest";
+import { CGI, FakeHosts, HELSINKI, type Heard, MEALDOO, PALMIA } from "./emulator/hosts.ts";
 import { cooked, FOODS, palmiaPage } from "./emulator/kitchens.ts";
 import { Gate, HOSTS, oneQuestion, PATIENCE } from "../src/data/gate.ts";
-import { NoAnswer, pauseOf, read, send } from "../src/data/send.ts";
+import { NoAnswer, pauseOf, read, type Send, send } from "../src/data/send.ts";
 import { createServer, cutToSize } from "../src/server.ts";
 import { MOST_CHARACTERS } from "../src/text.ts";
 import type { Day } from "../src/when.ts";
@@ -12,7 +12,8 @@ import { Answers } from "../src/answers.ts";
 import { sourcesOver } from "../src/data/readers.ts";
 import { Kept } from "../src/kept.ts";
 import { Keys } from "../src/worker/keys.ts";
-import { memory, program } from "./support/setup.ts";
+import { turns } from "../src/public/sharing.ts";
+import { later, memory, program } from "./support/setup.ts";
 
 const THURSDAY = "2027-01-07T10:00:00+02:00";
 const HOUR = 3_600_000;
@@ -1142,6 +1143,75 @@ describe("a question that takes long", () => {
     await ask(tool, args);
     expect(hosts.heard.length).toBeGreaterThan(1);
     expect(clock.at - start).toBeLessThanOrEqual(45_000);
+  });
+
+  test.each([
+    [8, 9_000, 8_000],
+    [3, 19_900, 8_000],
+    [20, 19_900, 3_000],
+  ])("ends within 45 seconds: %i callers, answers after %i ms, and one caller every %i ms", async (callers, ms, every) => {
+    vi.useFakeTimers({ now: Date.parse(THURSDAY) });
+    later(() => vi.useRealTimers());
+    const hosts = new FakeHosts(Date.now);
+    hosts.restaurants.vantaa.push(...Array.from({ length: callers }, (_, i) => ({ Id: `id-${i}`, UniqueCode: `Many${i}`, Name: `Keksitty koulu ${i}`, type: "Alakoulut", groups: ["A", "B", "C"] })));
+    let takes = 0;
+    const slowly: Send = async (url, _, body, accept) => {
+      if (takes) await new Promise((r) => setTimeout(r, takes));
+      const { host, pathname, search } = new URL(url);
+      const { status = 200, body: text = "" } = hosts.usual({ method: body === undefined ? "GET" : "POST", host, path: pathname + search, headers: { accept }, body: body ?? "" });
+      return { status, headers: {}, body: text };
+    };
+    const answers = new Answers(sourcesOver(new Gate(memory(Date.now).kept, slowly, turns())));
+    await answers.schools({ city: "Vantaa" });
+    takes = ms;
+    const took = Array.from({ length: callers }, async (_, i) => {
+      await new Promise((r) => setTimeout(r, i * every));
+      const start = Date.now();
+      const said = await oneQuestion(() => answers.menu({ school: `vantaa:Many${i}` })).catch((err: Error) => err.message);
+      expect(said).toMatch(/wasn't asked, because the answers before took too long|Linssipata/);
+      return Date.now() - start;
+    });
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(Math.max(...(await Promise.all(took)))).toBeLessThanOrEqual(45_000);
+  });
+
+  /** Questions at one kitchen whose answers take 19 seconds, each for something, and then for more. `after` is when it comes */
+  const waiting = async (questions: { name: string; after?: number }[], silent = false) => {
+    vi.useFakeTimers({ now: Date.parse(THURSDAY) });
+    later(() => vi.useRealTimers());
+    const heard: string[] = [];
+    const slowly: Send = async (url) => {
+      heard.push(url);
+      await new Promise((r) => setTimeout(r, 19_000));
+      if (silent) throw new NoAnswer();
+      return { status: 200, headers: {}, body: `"${url}"` };
+    };
+    const gate = new Gate(memory(Date.now).kept, slowly, turns());
+    const kitchen = { ...HOSTS.mealdoo, host: HOSTS.mealdoo };
+    const start = Date.now();
+    const keep = (name: string) => gate.keep(kitchen, name, () => gate.ask(kitchen, name, String), () => HOUR).catch((err: Error) => err.message);
+    const all = Promise.all(questions.map(async ({ name, after = 0 }) => {
+      await new Promise((r) => setTimeout(r, after));
+      return oneQuestion(async () => ({ first: await keep(name), at: Date.now() - start, more: await keep(`${name} more`), end: Date.now() - start }));
+    }));
+    await vi.advanceTimersByTimeAsync(40_000);
+    // On Cloudflare one that's left keeps the object awake, which the free plan counts
+    const timers = vi.getTimerCount();
+    await vi.advanceTimersByTimeAsync(HOUR);
+    return { all: await all, heard, timers };
+  };
+
+  test("gets what another one has asked for meanwhile, also after 25 seconds, and then doesn't queue for more", async () => {
+    const { all, heard } = await waiting([{ name: "one" }, { name: "two" }, { name: "two" }, { name: "three", after: 30_000 }]);
+    expect(all.slice(1, 3)).toEqual(Array(2).fill({ first: "two", at: 38_000, more: expect.stringContaining("wasn't asked"), end: 38_000 }));
+    expect(heard).toEqual(["one", "two", "three"]);
+  });
+
+  test("says that the kitchen doesn't answer, when that's why it took long", async () => {
+    const { all, heard, timers } = await waiting([{ name: "one" }, { name: "two" }], true);
+    for (const { first, more } of all) for (const said of [first, more]) expect(said).toMatch(/^Kauniainen's menu service didn't answer\. It's asked again after /);
+    expect(heard).toEqual(["one", "two"]);
+    expect(timers).toBe(0);
   });
 
   test("waiting for a turn counts from its start, whatever is asked for first", async () => {

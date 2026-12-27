@@ -107,7 +107,7 @@ export class Gate {
   }
 
   now = (): number => this.kept.now();
-  /** How long the question that asks has taken. The first call begins the count, so it comes before any waiting */
+  /** How long the question that asks has taken. The first call begins the count */
   private taken(): number {
     const now = this.now();
     const asking = question.getStore();
@@ -116,16 +116,41 @@ export class Gate {
   named: Kept["named"] = (...parts) => this.kept.named(...parts);
 
   /**
+   * Runs it when its turn at this host has come. After PATIENCE it asks for nothing
+   * then, but another question may have brought the same by that time. So it waits
+   * for as long as an answer to one that was asked in time can take. A question that
+   * has taken too long already doesn't begin to wait.
+   */
+  private async turn<T>(kitchen: Kitchen, run: () => Promise<T>): Promise<T> {
+    const taken = this.taken();
+    if (taken >= PATIENCE) throw this.late(kitchen);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(this.late(kitchen)), PATIENCE + LIMITS.ms - taken);
+    });
+    try {
+      return await Promise.race([this.alone(kitchen.host.id, run), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  private late = ({ id, host }: Kitchen): Tell => this.away([host.id, id]) ?? new Tell(`${host.name} wasn't asked, because the answers before took too long. Ask again in a minute.`);
+  /** Why one of these rests */
+  private away(ids: string[]): Tell | undefined {
+    const [first] = ids.flatMap((id) => this.kept.get<{ why: string }>(`away ${id}`) ?? []);
+    return first && new Tell(first.why);
+  }
+
+  /**
    * What's kept under a name, or what `load` brings, kept for as long as `ms` says.
    * Whoever asks for the same meanwhile waits for it. `load` can't use this for the
    * same host: it would wait for itself.
    */
-  async keep<T>({ host }: Kitchen, name: string, load: () => Promise<T>, ms: (value: T) => number): Promise<T> {
+  async keep<T>(kitchen: Kitchen, name: string, load: () => Promise<T>, ms: (value: T) => number): Promise<T> {
     const kept = () => this.kept.get<T>(name);
     const had = kept();
     if (had !== undefined) return had;
-    this.taken();
-    return this.alone(host.id, async () => {
+    return this.turn(kitchen, async () => {
       const meanwhile = kept();
       if (meanwhile !== undefined) return meanwhile;
       const value = await load();
@@ -135,16 +160,15 @@ export class Gate {
   }
 
   /** What hardly changes: a day old at most, or what `times` says. When it can't be read again, the last one with the reason. */
-  async list<T>({ host }: Kitchen, name: string, load: (had?: T) => Promise<T>, times = SCHOOLS): Promise<Listed<T>> {
+  async list<T>(kitchen: Kitchen, name: string, load: (had?: T) => Promise<T>, times = SCHOOLS): Promise<Listed<T>> {
     const fresh = () => {
       const had = this.kept.get<List<T>>(name);
       return { had, good: had && times.isGood(had.at, this.now()) ? had : undefined };
     };
     const { had, good } = fresh();
     if (good) return good;
-    this.taken();
     try {
-      return await this.alone(host.id, async () => {
+      return await this.turn(kitchen, async () => {
         const meanwhile = fresh();
         if (meanwhile.good) return meanwhile.good;
         const list = { at: this.now(), value: await load(meanwhile.had?.value) };
@@ -189,11 +213,9 @@ export class Gate {
   /** An answer of 200, or a Tell with the reason. */
   private async answer(kitchen: Kitchen, { question, error, silence, all, apart }: Rests, url: string, body?: string, accept?: string): Promise<Answer> {
     const { host } = kitchen;
-    for (const id of [host.id, kitchen.id, all, error, question]) {
-      const away = this.kept.get<{ why: string }>(`away ${id}`);
-      if (away) throw new Tell(away.why);
-    }
-    if (this.taken() >= PATIENCE) throw new Tell(`${host.name} wasn't asked, because the answers before took too long. Ask again in a minute.`);
+    const away = this.away([host.id, kitchen.id, all, error, question]);
+    if (away) throw away;
+    if (this.taken() >= PATIENCE) throw this.late(kitchen);
     const count = () => this.kept.allow({ what: `asked ${host.id}`, most: host.most, ms: HOUR });
     const allowed = count();
     if (!allowed.ok) throw new Tell(`${host.name} has been asked ${host.most} times in the last hour, the most this server does. It can go on after ${this.after(allowed.waitMs)}.`);
