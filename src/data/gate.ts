@@ -15,14 +15,15 @@ export const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** So long a failure is remembered. Waiting for a kitchen that's down takes long each time */
 export const AWAY = 2 * MINUTE;
-/** For so long a list isn't read again, and for so long an older one is better than none when that fails */
+/** Whether a list that was read then needn't be read again, and for how long an old one is better than none when that fails */
 export interface Times {
-  fresh: number;
+  isGood: (at: number, now: number) => boolean;
   ends: number;
 }
-const SCHOOLS: Times = { fresh: DAY, ends: 14 * DAY };
-export const RECIPES: Times = { fresh: 7 * DAY, ends: 60 * DAY };
-export const ONE_RECIPE: Times = { fresh: 30 * DAY, ends: 60 * DAY };
+const within = (ms: number) => (at: number, now: number): boolean => now - at < ms;
+const SCHOOLS: Times = { isGood: within(DAY), ends: 14 * DAY };
+export const RECIPES: Times = { isGood: within(7 * DAY), ends: 60 * DAY };
+export const ONE_RECIPE: Times = { isGood: within(30 * DAY), ends: 60 * DAY };
 
 export interface Host {
   /** For the storage, and in HOST_IDS */
@@ -116,15 +117,11 @@ export class Gate {
 
   /**
    * What's kept under a name, or what `load` brings, kept for as long as `ms` says.
-   * One that isn't `good` is read again, and stays until that has worked.
    * Whoever asks for the same meanwhile waits for it. `load` can't use this for the
    * same host: it would wait for itself.
    */
-  async keep<T>({ host }: Kitchen, name: string, load: () => Promise<T>, ms: (value: T) => number, good: (value: T) => boolean = () => true): Promise<T> {
-    const kept = () => {
-      const had = this.kept.get<T>(name);
-      return had !== undefined && good(had) ? had : undefined;
-    };
+  async keep<T>({ host }: Kitchen, name: string, load: () => Promise<T>, ms: (value: T) => number): Promise<T> {
+    const kept = () => this.kept.get<T>(name);
     const had = kept();
     if (had !== undefined) return had;
     this.taken();
@@ -138,19 +135,19 @@ export class Gate {
   }
 
   /** What hardly changes: a day old at most, or what `times` says. When it can't be read again, the last one with the reason. */
-  async list<T>({ host }: Kitchen, name: string, load: () => Promise<T>, times = SCHOOLS): Promise<Listed<T>> {
+  async list<T>({ host }: Kitchen, name: string, load: (had?: T) => Promise<T>, times = SCHOOLS): Promise<Listed<T>> {
     const fresh = () => {
       const had = this.kept.get<List<T>>(name);
-      return { had, good: had && this.now() - had.at < times.fresh ? had : undefined };
+      return { had, good: had && times.isGood(had.at, this.now()) ? had : undefined };
     };
     const { had, good } = fresh();
     if (good) return good;
     this.taken();
     try {
       return await this.alone(host.id, async () => {
-        const meanwhile = fresh().good;
-        if (meanwhile) return meanwhile;
-        const list = { at: this.now(), value: await load() };
+        const meanwhile = fresh();
+        if (meanwhile.good) return meanwhile.good;
+        const list = { at: this.now(), value: await load(meanwhile.had?.value) };
         this.write(name, list, times.ends);
         return list;
       });

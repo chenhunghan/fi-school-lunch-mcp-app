@@ -6,6 +6,7 @@ import { Tell } from "./tell.ts";
 import { cut, MOST_CHARACTERS, own, tidy } from "./text.ts";
 import { type Asked, type AskedDays, clock, dateOf, type Day, type Days, daysAsked, eachDay, isWeekend, mondayOf, sayDay, sayDays, sayLongDay, withYear, addDays } from "./when.ts";
 
+const DAY = 86_400_000;
 const MOST_SCHOOLS = 20;
 /** Each is a request, for one dish's ingredients in one meal */
 const MOST_MEALS = 4;
@@ -202,24 +203,28 @@ export class Answers {
 
     const say = (list: Day[], rest: Day[]): string => {
       const left = rest.filter((day) => !isWeekend(day) || known.includes(day));
-      const eaten = menu.groups.map((group) => ({ group, dishes: list.flatMap((day) => mealsOn(group, day)).flatMap((m) => m.dishes) }));
+      const groups = menu.groups.filter((g) => !g.before || list.some((day) => dayOf(g, day)));
+      const eaten = groups.map((group) => ({ group, dishes: list.flatMap((day) => mealsOn(group, day)).flatMap((m) => m.dishes) }));
       const kinds: { names: string[]; group: Group }[] = [];
-      for (const group of menu.groups) {
+      for (const group of groups) {
         const one = kinds.find((k) => alike(k.group, group, list));
         if (one) one.names.push(group.name);
         else kinds.push({ names: [group.name], group });
       }
-      const alone = kinds.length === 1 && menu.groups.length === menu.of;
+      const alone = kinds.length === 1 && groups.length === menu.of;
       return lines(
         notAll([...(left.length ? [`This menu is too long for one answer: ${sayDays(left)} ${isOne(left)} not shown.${list.length ? " Ask for them on their own." : ""}`] : []), ...lists, ...this.unread(menu, list)]),
-        [`${nameOf(school)}.`, alone && menu.groups.length > 1 && eaten.some((e) => e.dishes.length) && `The same for ${menu.groups.map((g) => g.name).join(" and ")}.`, days.moved && "It's the weekend, so this is the coming week.", menu.language !== wanted && "This kitchen has no names in English, so they're in Finnish."].filter(Boolean).join(" "),
+        [`${nameOf(school)}.`, alone && groups.length > 1 && eaten.some((e) => e.dishes.length) && `The same for ${groups.map((g) => g.name).join(" and ")}.`, days.moved && "It's the weekend, so this is the coming week.", menu.language !== wanted && "This kitchen has no names in English, so they're in Finnish."].filter(Boolean).join(" "),
         ...outside,
         before.length > 0 && this.without(menu, before),
-        ...kinds.flatMap(({ names, group }) => [...(alone ? [] : ["", `For ${names.join(" and ")}:`]), ...this.days(menu, group, list, known)]),
+        ...kinds.flatMap(({ names, group }) => {
+          const days = this.days(menu, group, list, known);
+          return [...(alone || !days.length ? [] : ["", `For ${names.join(" and ")}${group.before ? ", which this school had before" : ""}:`]), ...days];
+        }),
         "",
         explain(source, eaten),
         UNMARKED,
-        this.from(source, menu.at, wanted),
+        this.from(source, menu, menu.at, wanted),
       );
     };
     // Whole days only: a dish without its day would look like another day's
@@ -261,7 +266,8 @@ export class Answers {
   private days(menu: Menu, group: Group, list: Day[], known: Day[]): string[] {
     const cooked = list.filter((day) => mealsOn(group, day).length);
     const unread = list.filter((day) => dayOf(group, day)?.unread);
-    const without = list.filter((day) => !dayOf(group, day));
+    // A day that only a group before has says nothing about the others, nor the other days about that one
+    const without = group.before ? [] : list.filter((day) => !dayOf(group, day) && !menu.groups.some((g) => g.before && dayOf(g, day)));
     const free = without.filter((day) => !isWeekend(day));
     const next = cooked.length ? undefined : known.find((day) => day > list.at(-1)! && menu.groups.some((g) => mealsOn(g, day).length));
     const more = next ? ` The next one is ${sayDay(next)}.` : "";
@@ -272,9 +278,10 @@ export class Answers {
     ];
   }
 
-  private from(source: Source, at: number, language: Language): string {
+  private from(source: Source, { groupsAt }: Menu, at: number, language: Language): string {
     const read = `${clock(at)}${dateOf(at) === this.today() ? "" : ` on ${sayLongDay(dateOf(at))}`}`;
-    return `${source.made}, read ${read}${source.page ? `: ${source.page(language)}` : ""}. Menus can change.`;
+    const isOld = groupsAt !== undefined && groupsAt < this.now() - DAY;
+    return `${source.made}, read ${read}${source.page ? `: ${source.page(language)}` : ""}. Menus can change.${isOld ? `\nWhich groups this school has was read on ${sayDay(dateOf(groupsAt))}.` : ""}`;
   }
 
   // One dish
@@ -348,7 +355,7 @@ export class Answers {
         explain(source, here.map(({ group, dish }) => ({ group, dishes: [dish] }))),
         UNSURE,
         UNMARKED,
-        this.from(source, at, wanted),
+        this.from(source, menu, at, wanted),
       );
     };
     const fits = MOST_INGREDIENTS.map((most) => say(most, told.length)).find((text) => text.length <= MOST_CHARACTERS);

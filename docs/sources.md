@@ -26,9 +26,11 @@ What was seen of each on 25 December 2026, with an honest `User-Agent`, without 
 - Codes can be left out: some sides are marked for less than what's in them suggests.
 - Espoo sends a picture with each label, three quarters of the answer. It isn't kept.
 - Not seen, but handled: no groups at all (then nothing is published), and groups with one name or with different `DietGroupId`s.
-- A school's groups are kept for up to a week, and read again on a weekday of the school's own. They're also read again, when they're over 3 hours old, before a weekday that somebody asks about is called empty for one of them, and after an error for one of them. So a group that's gone, or has another id in a new term, costs one more request, and the answer is right. Two changes can't be seen that way, for a week at most:
+- A school's groups are kept for up to a week, and read again on a weekday of the school's own. They're also read again, when they're over 3 hours old, before a weekday that somebody asks about is called empty for one of them, and after an error for one of them. So a group that's gone, or has another id in a new term, costs one more request, and the answer is right. Two changes can't be seen that way, for a week at most. The only sign of them is an answer's last line, which says on which day the groups were read when that's more than a day ago:
   - **A new group beside the old ones.** A parent whose child is in it sees the other groups' menu, without a word about another group, and no group's name when there was only one before.
   - **A group that the school no longer has, and whose menu the service still gives.** A parent sees that menu. It isn't known whether the service does that.
+- When the groups can't be read again on the school's weekday, the last ones are used for that day too, and the answer begins with when they're from.
+- A guess: before a new term the service can already name the new group, whose menu begins later, while the old one's goes on for some days. So for a week after a change, the groups before are asked about too, when none of the new ones has anything for a day. What they have is shown as the menu of a group that the school had before.
 - Not known: what the service answers for a group that's gone, nothing or an error. Both are handled. Silence isn't: that school's menu would then be missing until its weekday.
 - A group's name can be wrong for the school, so it's only said when a school has several.
 - Helsinki calls both lunches "Lounas".
@@ -97,8 +99,8 @@ A school's menu is one request every 3 hours at most. At Aromi its groups are on
   | --- | --- | --- |
   | The very first time | 14 get their menu, 29 an hour later, all after two | 37, and all an hour later |
   | Later on that day | 30 | all |
-  | At the same time every day after that | 22 to 25, and all an hour later | all |
+  | At the same time every day after that | 22 to 27, by which schools they are, and all an hour later | all |
 
-- In holidays, and for days that aren't published yet, each menu costs two requests again: the groups are read before a day is called empty.
+- In holidays, and for days that aren't published yet, each menu costs two requests again: the groups are read before a day is called empty. In the week after they've changed it's three.
 - The groups have a weekday for each school, by its id, so about a fifth is read on each. A week from when they were read, a little shorter or longer by school, was simulated and ends badly: whatever ends at the weekend is read when people ask again, and stays there. After some weeks half of the schools or more are read in one hour of Sunday evening or Monday morning, and with their own weekdays 22 in 100.
 - The limits stay as they are until one is seen to be full. The next step then is to keep menus for 6 hours in the public server. Only then a higher limit for Espoo and Vantaa, whose service answers for two cities: 90 an hour, which is one request in 40 seconds.

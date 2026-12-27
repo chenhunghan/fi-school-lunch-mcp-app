@@ -4,7 +4,7 @@ import { z } from "zod";
 import { cut, tidy } from "../text.ts";
 import { Tell } from "../tell.ts";
 import { addDays, dateOf, type Day, type Days, eachDay, isDay, isWeekend, mondayOf, sayDay, weekday } from "../when.ts";
-import { type Gate, HOSTS, HOUR, type Kitchen } from "./gate.ts";
+import { type Gate, HOSTS, HOUR, type Kitchen, type Listed } from "./gate.ts";
 import type { DayMenu, Dish, Group, Language, Meal, Meanings, Menu, School, Schools, Source } from "./source.ts";
 
 interface City {
@@ -33,6 +33,18 @@ function groupsFrom(school: string, today: Day): Day {
   const own = createHash("sha256").update(school).digest()[0]! % 5;
   return addDays(today, -((weekday(today) - own + 7) % 7));
 }
+/** A week, and the day on which they couldn't be read again */
+const GROUPS_END = 8 * 24 * HOUR;
+/** So long the groups that a school had before are looked at for a day that the new ones don't have: a new term's can begin later */
+const BEFORE = 7 * 24 * HOUR;
+const sayFrom = ({ at, old }: { at: number; old?: string }): string => `This school's groups are from ${sayDay(dateOf(at))}: ${old}`;
+
+/** With what the groups before have for days on which none of the new ones has anything */
+function withBefore(menu: Menu, before: Menu): Menu {
+  const has = new Set(menu.groups.flatMap((g) => g.days.map((d) => d.day)));
+  const more = before.groups.map((g) => ({ ...g, before: true, days: g.days.filter((d) => !has.has(d.day)) })).filter((g) => g.days.length);
+  return more.length ? { ...menu, at: Math.min(menu.at, before.at), groups: [...more, ...menu.groups] } : menu;
+}
 const text = z.string().transform(tidy).pipe(z.string().min(1));
 
 const PageInfo = z.object({
@@ -44,10 +56,10 @@ const Restaurant = z.object({ Id: z.string(), UniqueCode: z.string().nullish(), 
 /** Sent back as it came, with all that's in it */
 const Groups = z.array(z.looseObject({ Name: z.string(), DietGroupId: z.string() }));
 type DinerGroup = z.infer<typeof Groups>[number];
-/** A school's groups, and when they were read */
 interface Diners {
-  at: number;
   all: DinerGroup[];
+  /** The ones that they've taken the place of, and when */
+  before?: { at: number; all: DinerGroup[] };
 }
 const Dated = z.object({ Date: z.string() });
 const DayData = z.object({ Date: z.string(), DateOffset: z.string(), Meals: z.array(z.object({ MealId: z.string(), MealName: z.string().nullish(), Dishes: z.array(z.unknown()) })) });
@@ -175,47 +187,63 @@ class Aromi implements Source {
   }
 
   async menu(school: School, { from, to }: Days, language: Language): Promise<Menu> {
-    const today = dateOf(this.gate.now());
+    const { kitchen } = this.city;
+    const now = this.gate.now();
+    const today = dateOf(now);
     const monday = mondayOf(today);
     const start = from >= monday && to < addDays(monday, DAYS) ? monday : mondayOf(from);
-    const name = this.gate.named("school-groups", school.id, groupsFrom(school.id, today), ...(start === monday ? [] : [start]));
-    const read = async (good?: (groups: Diners) => boolean) => this.read(school, await this.groups(school, name, start, good), start, language);
-    const menu = await read().catch((err: unknown) => {
-      if (err instanceof Tell) return undefined;
-      throw err;
-    });
+    /** Which groups the school has: read again unless `isGood`, and when that fails the last ones, with the reason */
+    const groups = (isGood: (at: number) => boolean) =>
+      this.gate.list<Diners>(
+        kitchen,
+        this.gate.named("school-groups", school.id, ...(start === monday ? [] : [start])),
+        async (had) => {
+          const all = await this.gate.ask(kitchen, this.url("fi", "GetRestaurantPublicDinerGroups", { id: (school as Place).guid, startDate: start, endDate: addDays(start, DAYS - 1) }), (json) => Groups.parse(json), { school: school.id });
+          const before = had && JSON.stringify(had.all) !== JSON.stringify(all) ? { at: now, all: had.all } : had?.before;
+          return { all, ...(before && before.at > now - BEFORE && { before }) };
+        },
+        { isGood, ends: GROUPS_END },
+      );
+    let failed: Tell | undefined;
+    const read = (all: DinerGroup[], when: Omit<Listed<unknown>, "value">) =>
+      this.read(school, all, when, start, language).catch((err: unknown) => {
+        if (!(err instanceof Tell)) throw err;
+        failed = err;
+        return undefined;
+      });
     const days = eachDay({ from, to }).filter((day) => day >= today && !isWeekend(day));
-    const whole = menu?.groups.length === Math.min(menu?.of ?? 0, MOST_GROUPS);
-    if (menu && whole && menu.groups.every((g) => g.days.length && days.every((day) => g.days.some((d) => d.day === day)))) return menu;
+    const has = (group: Group, day: Day): boolean => group.days.some((d) => d.day === day);
+
+    const known = await groups((at) => dateOf(at) >= groupsFrom(school.id, today));
+    const menu = await read(known.value.all, known);
+    const whole = menu?.groups.length === Math.min(known.value.all.length, MOST_GROUPS);
+    if (menu && whole && menu.groups.every((g) => g.days.length && days.every((day) => has(g, day)))) return menu;
+
     // A day without lunch, or an error, can also mean that the school is in other groups by now
-    try {
-      return await read(({ at }) => this.fresh(at));
-    } catch (err) {
-      if (!(err instanceof Tell) || !menu?.groups.some((g) => g.days.length)) throw err;
-      return whole ? { ...menu, undated: true, missing: [...menu.missing, err.message] } : menu;
+    const again = await groups((at) => at > now - (known.value.all.length ? FRESH : HOUR));
+    const second = again.at > known.at ? await read(again.value.all, again) : menu;
+    const why = again.old ?? (second ? undefined : failed!.message);
+    if (second && !why) {
+      const { before } = again.value;
+      if (!before || before.at <= now - BEFORE || days.every((day) => second.groups.some((g) => has(g, day)))) return second;
+      // Errors for them say nothing: the school doesn't have them any more
+      const old = await read(before.all, { at: 0 });
+      return old ? withBefore(second, old) : second;
     }
+    if (!menu?.groups.some((g) => g.days.length)) throw new Tell(why!);
+    if (menu.missing.some((one) => one.includes(why!))) return { ...menu, undated: true };
+    const { groupsAt: _, ...rest } = menu;
+    return { ...rest, undated: true, missing: [...menu.missing, again.old === undefined ? why! : sayFrom(again)] };
   }
 
-  private fresh = (at: number): boolean => at > this.gate.now() - FRESH;
-  private groups = (school: School, name: string, start: Day, good?: (groups: Diners) => boolean): Promise<Diners> =>
-    this.gate.keep(
-      this.city.kitchen,
-      name,
-      async () => ({
-        at: this.gate.now(),
-        all: await this.gate.ask(this.city.kitchen, this.url("fi", "GetRestaurantPublicDinerGroups", { id: (school as Place).guid, startDate: start, endDate: addDays(start, DAYS - 1) }), (json) => Groups.parse(json), { school: school.id }),
-      }),
-      ({ all }) => (all.length ? 7 * 24 : 1) * HOUR,
-      good,
-    );
-
-  private async read(school: School, { at: asOf, all: groups }: Diners, start: Day, language: Language): Promise<Menu> {
+  private async read(school: School, groups: DinerGroup[], { at: asOf, old }: Omit<Listed<unknown>, "value">, start: Day, language: Language): Promise<Menu> {
     const { kitchen } = this.city;
     const { guid } = school as Place;
-    const doubt = !this.fresh(asOf);
+    const doubt = asOf <= this.gate.now() - FRESH;
     const end = addDays(start, DAYS - 1);
-    if (!groups.length) return { at: asOf, until: end, groups: [{ name: "", days: [] }], of: 1, undated: false, missing: [], language };
-    const missing: string[] = [];
+    const missing = old === undefined ? [] : [sayFrom({ at: asOf, old })];
+    const groupsAt = old === undefined && { groupsAt: asOf };
+    if (!groups.length) return { at: asOf, until: end, groups: [{ name: "the school", days: [] }], of: 1, undated: false, missing, ...groupsAt, language };
     const found: (AromiGroup & { at: number })[] = [];
     let failed: Tell | undefined;
     let undated = false;
@@ -245,7 +273,7 @@ class Aromi implements Source {
     if (groups.length > MOST_GROUPS) missing.push(`This school has ${groups.length} groups, and only the first ${MOST_GROUPS} are here.`);
     // One at a time, and a second group with the same diets costs nothing
     for (const group of found) group.codes = await this.legend(group.asked, language);
-    return { at: Math.min(...found.map((g) => g.at)), until: end, groups: found, of: groups.length, undated, missing, language };
+    return { at: Math.min(...found.map((g) => g.at)), until: end, groups: found, of: groups.length, undated, missing, ...groupsAt, language };
   }
 
   /** The same letter means something else in another city, and in another language */

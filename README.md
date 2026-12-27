@@ -129,7 +129,7 @@ How to run one is in [wrangler.public.jsonc](wrangler.public.jsonc).
 
 - **The kitchen's service learns which school** and which days somebody asks about, and nothing about who asks or why.
 - **A site with recipes learns** that somebody reads its list or one of its recipes, and not which school or child.
-- **The server doesn't remember your school or your child's diet.** Your assistant does. Menus that it read are kept for a few hours, and recipes for up to 60 days, on Cloudflare encrypted. There's no log.
+- **The server doesn't remember your school or your child's diet.** Your assistant does. Menus that it read are kept for a few hours, which groups of pupils a school has for about a week, and recipes for up to 60 days, on Cloudflare encrypted. There's no log.
 - **The server does nothing by itself.** It asks only when your assistant does, and that can be a routine you've set up.
 - **The company behind your assistant sees everything** you ask and the answers.
 

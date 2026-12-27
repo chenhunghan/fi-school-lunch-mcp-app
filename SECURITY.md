@@ -14,7 +14,7 @@ A school says where a child is on weekdays, and a diet says something about thei
 
 - **No tool takes a diet or an allergy.** Your assistant compares, with what you told it.
 - **What you typed isn't written down,** also not a dish that has no recipe, and there's no log and no telemetry.
-- **A menu that was read is kept for a few hours,** and so shows which school was asked about. On Cloudflare it's encrypted, and its name in the storage doesn't show the school. On your computer it can be read by you only.
+- **A menu that was read is kept for a few hours, and which groups the school has for up to 8 days.** So they show which school was asked about. On Cloudflare they're encrypted, and their names in the storage don't show the school. On your computer they can be read by you only.
 - **A recipe that was opened is kept for up to 60 days,** and so shows that somebody asked for that dish, but not at which school. On Cloudflare it's encrypted too, and its name in the storage doesn't show which one it is.
 - **Your assistant keeps what it was told,** in its chat history and by its company's rules. This program has no say in that.
 
@@ -36,7 +36,7 @@ It only reads, and only when an assistant asks, which can be in a routine. One r
 | What | Until |
 | --- | --- |
 | Menus and ingredients | 3 hours, or an hour when nothing was published |
-| Which groups Helsinki's, Espoo's and Vantaa's kitchens cook for at a school | A week |
+| Which groups Helsinki's, Espoo's and Vantaa's kitchens cook for at a school | 8 days, and those from before a change 15. They're read again after a week |
 | What their codes mean | A day |
 | The lists of schools. They're public, and the same whoever asks | 14 days. They're read again after a day |
 | The lists of recipes and, for Helsinki, the recipes in it | 60 days. They're read again after 7 |
@@ -69,7 +69,7 @@ The program has no address of its own: only the assistant that started it can ta
 The code also has a second server, for everybody and without a sign-in (`src/public`). It's no part of your own copy, and no setting opens yours. What's different there:
 
 - **Anybody can ask it.** It has no PIN and no key, it knows nobody, and it gives everyone the same answers. Its recipes are only those under an open licence.
-- **What it keeps isn't encrypted.** Menus with the schools they're of, the lists, and the recipes are in a Durable Object inside the EU, as in the table above. Whoever runs the server can read them. An answer says when its menu was read, so anyone can see that somebody asked about that school in the last hours, but not who.
+- **What it keeps isn't encrypted.** Menus with the schools they're of, the lists, and the recipes are in a Durable Object inside the EU, as in the table above. Whoever runs the server can read them. An answer says when its menu was read, and when the school's groups were. So anyone can see that somebody asked about that school in the last hours, and on which day in the last week, but not who.
 - **It doesn't write down who asks.** To count requests it has internet addresses in memory only, for up to an hour. One address gets 200 requests a minute. All together get 3,000 an hour, and one address at most half of what the others have left of them. IPv6 addresses that begin with the same 48 bits count as one.
 - **It writes down when one of 64 groups of addresses made it ask a kitchen,** so that one caller gets at most half of what the others have left of an hour's requests. That counts for an hour, and is deleted within two, or later if nobody asks for anything new. Together with the time of a menu it shows which group that menu was read for, and not who.
 - **The counts of requests begin anew when its object ends,** which Cloudflare does after some seconds without a request, and at each deployment. The counts of what the kitchens were asked don't.
