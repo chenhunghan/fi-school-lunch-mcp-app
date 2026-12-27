@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/chenhunghan/fi-school-lunch-mcp-app/compare/fi-school-lunch-mcp-app-v0.2.4...fi-school-lunch-mcp-app-v0.3.0) (2026-12-27)
+
+
+### Features
+
+* **public:** a server for everybody, without a sign-in ([#12](https://github.com/chenhunghan/fi-school-lunch-mcp-app/issues/12)) ([66d440c](https://github.com/chenhunghan/fi-school-lunch-mcp-app/commit/66d440c587384b06051b364e183688680efb75f7))
+
+
+### Bug Fixes
+
+* a menu that was just read is no longer called unpublished when the school's groups change ([66d440c](https://github.com/chenhunghan/fi-school-lunch-mcp-app/commit/66d440c587384b06051b364e183688680efb75f7))
+* a question to a slow or silent kitchen ends before the assistant gives up ([66d440c](https://github.com/chenhunghan/fi-school-lunch-mcp-app/commit/66d440c587384b06051b364e183688680efb75f7))
+* a search with many words no longer takes long ([66d440c](https://github.com/chenhunghan/fi-school-lunch-mcp-app/commit/66d440c587384b06051b364e183688680efb75f7))
+* keep a school's groups for up to a week, see when they change, and say when they were read ([66d440c](https://github.com/chenhunghan/fi-school-lunch-mcp-app/commit/66d440c587384b06051b364e183688680efb75f7))
+* one school that fails no longer closes its whole kitchen ([66d440c](https://github.com/chenhunghan/fi-school-lunch-mcp-app/commit/66d440c587384b06051b364e183688680efb75f7))
+
 ## [0.2.4](https://github.com/chenhunghan/fi-school-lunch-mcp-app/compare/fi-school-lunch-mcp-app-v0.2.3...fi-school-lunch-mcp-app-v0.2.4) (2026-12-26)
 
 
