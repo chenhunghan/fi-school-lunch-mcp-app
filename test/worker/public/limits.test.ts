@@ -105,6 +105,12 @@ describe("the last hour", () => {
     expect(hour.count("new", now)).toEqual({ waitMs: HOUR - now, why: `This public server answers at most ${all} requests an hour, and it has.` });
     // This address could go on in a minute, but the server has no room before the hour is over, and first for those who have asked less
     expect(hour.count("1", now)).toMatchObject({ waitMs: HOUR + 1_000 - now });
+    // The other way round: the hour has room sooner than the minute
+    const other = new LastHour();
+    let left = MOST.fromAll / 2 - MOST.inMinute;
+    for (let at = 0; left > 0; at += MINUTE) for (let i = 0; i < MOST.inMinute && left > 0; i++, left--) other.count("a", at);
+    expect(most(other, "a", HOUR - MINUTE / 2)).toBe(MOST.inMinute);
+    expect(other.count("a", HOUR - MINUTE / 2)).toMatchObject({ waitMs: MINUTE });
     for (let i = 0; i < 100; i++) hour.count("new", now);
     expect(hour.count("new", HOUR)).toBeUndefined();
   });

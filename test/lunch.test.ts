@@ -3,7 +3,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { describe, expect, test } from "vitest";
 import { CGI, HELSINKI, type Heard, MEALDOO, PALMIA } from "./emulator/hosts.ts";
 import { cooked, FOODS, palmiaPage } from "./emulator/kitchens.ts";
-import { Gate, HOSTS } from "../src/data/gate.ts";
+import { Gate, HOSTS, oneQuestion, PATIENCE } from "../src/data/gate.ts";
 import { NoAnswer, pauseOf, read, send } from "../src/data/send.ts";
 import { createServer, cutToSize } from "../src/server.ts";
 import { MOST_CHARACTERS } from "../src/text.ts";
@@ -584,10 +584,27 @@ describe("a school's groups, which hardly change", () => {
     expect(text).toMatch(/No menu is published for Fri 8 January\. [\s\S]*For Syksy, which this school had before:\n\nMonday 11 January 2027\n/);
     expect(text).not.toContain("Uusi");
     expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-07", to: "2027-01-15" })).toMatch(/For Uusi:\nNo menu is published for Fri 8 January, Wed 13 January\. /);
+    const rest = await at.answers.menu({ school: SCHOOL, from: "2027-01-12", to: "2027-01-15" });
+    expect(rest).toContain("No menu is published for Wed 13 January.");
+    expect(rest).not.toMatch(/Syksy|Uusi/);
     // Nor when the school has no groups at all any more
     at.hosts.restaurants.vantaa.find((r) => r.UniqueCode === "EsimKO")!.groups = [];
     at.clock.at += LATER;
     expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-08", to: "2027-01-12" })).toMatch(/For Uusi, which this school had before:\n\nTuesday 12[\s\S]*\nFor the school:\nNo menu is published for Fri 8 – Mon 11 January\. /);
+  });
+
+  test("the time is that of the older menu, when only the new group's was read again", async () => {
+    const at = await newTerm();
+    const { cooked: usual } = at.hosts;
+    at.hosts.cooked = (day, where, group) => (group === "Uusi" ? undefined : usual(day, where, group));
+    const menu = () => at.answers.menu({ school: SCHOOL, from: "2027-01-08", to: "2027-01-11" });
+    expect(await menu()).toMatch(/Friday 8 January 2027[\s\S]*No menu is published for Mon 11 January\. [\s\S]*, read 14:00/);
+    // Nothing is kept for an hour, and a menu for three
+    at.hosts.cooked = usual;
+    at.clock.at += 1.5 * HOUR;
+    at.hosts.heard = [];
+    expect(await menu()).toMatch(/Friday 8 January 2027[\s\S]*Monday 11 January 2027[\s\S]*, read 14:00/);
+    expect(at.hosts.asked).toEqual(["vantaa menus"]);
   });
 
   test("a group that the school had before is looked at for a week, and not for ever", async () => {
@@ -596,6 +613,8 @@ describe("a school's groups, which hardly change", () => {
     await at.answers.menu({ school: SCHOOL, from: "2027-01-20" });
     const menu = () => at.answers.menu({ school: SCHOOL, from: "2027-01-19" });
     expect(await menu()).toContain("For Syksy, which this school had before:\n\nTuesday 19 January 2027\n");
+    // Only for what the new one doesn't have
+    expect((await at.answers.menu({ school: SCHOOL, from: "2027-01-18", to: "2027-01-20" })).match(/\w+ \d+ January 2027|For [A-Z]\w+/g)).toEqual(["For Syksy", "Tuesday 19 January 2027", "For Uusi", "Monday 18 January 2027", "Wednesday 20 January 2027"]);
     at.clock.at += 7 * 24 * HOUR - 1;
     expect(await menu()).toContain("Syksy");
     at.clock.at += 2;
@@ -606,11 +625,30 @@ describe("a school's groups, which hardly change", () => {
     at.clock.at += LATER;
     await menu();
     expect(JSON.stringify(at.database.all("SELECT * FROM kept"))).not.toContain("Syksy");
-    // An error for it is no failure: the school doesn't have it any more
-    const other = await newTerm();
-    other.hosts.cooked = (day) => (day === "2027-01-07" ? undefined : cooked(day));
-    other.hosts.instead = (h) => (h.body.includes('"Name":"Syksy"') ? { status: 500 } : undefined);
-    expect(await other.answers.menu({ school: SCHOOL, when: "today" })).toMatch(/^[^N][\s\S]*No menu is published for Thu 7 January\./);
+  });
+
+  test("a group that the school had before, and that fails, is named, and is no trouble of the school's", async () => {
+    const at = await newTerm();
+    const friday = (language: "fi" | "sv") => at.answers.menu({ school: SCHOOL, from: "2027-01-08", to: "2027-01-11", language });
+    expect(await friday("fi")).toContain("For Syksy");
+    at.hosts.instead = (h) => (h.body.includes('"Name":"Syksy"') ? { status: 500 } : undefined);
+    at.clock.at += LATER;
+    for (const language of ["fi", "sv"] as const) {
+      const text = await friday(language);
+      expect(text).toMatch(/^NOT ALL: The menu that this school had before is missing: Vantaa's menu service answered with an error \(500\)\./);
+      expect(text).toContain("Nothing was found for Fri 8 January, and it may be what couldn't be read.");
+      expect(text).toContain("Monday 11 January 2027");
+    }
+    // One of two
+    const two = await program(THURSDAY);
+    const school = "espoo:Mallikoulujalukio";
+    const place = two.hosts.restaurants.espoo.find((r) => r.UniqueCode === "Mallikoulujalukio")!;
+    two.hosts.cooked = (day, _, group) => ((group === "Uusi") === day >= "2027-01-11" && day !== "2027-01-12" ? cooked(day) : undefined);
+    await two.answers.menu({ school });
+    place.groups = ["Uusi"];
+    two.clock.at += LATER;
+    two.hosts.instead = (h) => (h.body.includes('"Name":"Lukio"') ? { status: 500 } : undefined);
+    expect(await two.answers.menu({ school, from: "2027-01-08", to: "2027-01-12" })).toMatch(/^NOT ALL: The menu for Lukio is missing: [\s\S]*\nFor Ylakoulu, which this school had before:\n\nFriday 8 [\s\S]*\nFor Uusi:\nNothing was found for Tue 12 January, [^\n]*\n\nMonday 11 /);
   });
 
   test("the old group's codes are explained by its own legend", async () => {
@@ -699,8 +737,9 @@ describe("a school's groups, which hardly change", () => {
     await at.answers.menu({ school: SCHOOL });
     at.hosts.cooked = (day) => (day === "2027-01-12" ? undefined : cooked(day));
     at.hosts.instead = (h) => (/DinerGroups/.test(h.path) ? { status: 500 } : undefined);
-    at.clock.at += LATER;
+    at.clock.at += 25 * HOUR;
     const text = await at.answers.menu({ school: SCHOOL, when: "next_week" });
+    expect(text).not.toContain("Which groups");
     expect(text).toMatch(/^NOT ALL: This school's groups are from Thu 7 January: Vantaa's menu service answered with an error \(500\)\. [\s\S]*Linssipata/);
     expect(text).toContain("Nothing was found for Tue 12 January, and it may be what couldn't be read.");
     // Nor does the next one lose the menu, though the service rests
@@ -827,6 +866,14 @@ describe("a school's groups, which hardly change", () => {
     await expect(at.answers.menu({ school: SCHOOL, from: "2027-01-18" })).rejects.toThrow(new RegExp(why));
   });
 
+  test("that were read early on that weekday are still used a week later, all day", async () => {
+    const at = await program("2027-01-05T00:01:00+02:00");
+    await at.answers.menu({ school: SCHOOL });
+    at.hosts.instead = (h) => (/DinerGroups/.test(h.path) ? { status: 500 } : undefined);
+    at.clock.at = Date.parse("2027-01-12T23:50:00+02:00");
+    expect(await at.answers.menu({ school: SCHOOL })).toMatch(/^NOT ALL: This school's groups are from Tue 5 January: [\s\S]*Linssipata/);
+  });
+
   test("say when they were read, when that's more than a day ago", async () => {
     const at = await program("2027-01-13T08:00:00+02:00");
     const said = /\nWhich groups this school has was read on Wed 13 January\.$/;
@@ -906,6 +953,14 @@ describe("a failure is never a day without lunch", () => {
       await expect(legends.answers.dish({ school: "vantaa:EsimKO", dish: "Linssipata" })).rejects.toThrow(/Vantaa's menu service/);
       expect(await legends.answers.menu({ school: "vantaa:ItaHakkilaKO" })).toContain("Linssipata");
     }
+  });
+
+  test("errors about two schools' ingredients say nothing about a third one's", async () => {
+    const { answers, hosts } = await program(THURSDAY);
+    hosts.instead = (h) => (/Nutrients/.test(h.path) ? { status: 500 } : undefined);
+    for (const school of ["vantaa:EsimAKO", "vantaa:EsimKO"]) await expect(answers.dish({ school, dish: "Linssipata" })).rejects.toThrow(/answered with an error/);
+    hosts.instead = () => undefined;
+    expect(await answers.dish({ school: "vantaa:MalliL", dish: "Linssipata" })).toContain("Ingredients, as the kitchen gives them");
   });
 
   test("two silences about codes and ingredients let those rest, for every school, and the menus go on", async () => {
@@ -1078,6 +1133,21 @@ describe("a question that takes long", () => {
     await ask(tool, args);
     expect(hosts.heard.length).toBeGreaterThan(1);
     expect(clock.at - start).toBeLessThanOrEqual(45_000);
+  });
+
+  test("waiting for a turn counts from its start, whatever is asked for first", async () => {
+    const { gate, clock, hosts } = await program(THURSDAY);
+    hosts.instead = () => void (clock.at += PATIENCE);
+    const kitchen = { ...HOSTS.mealdoo, host: HOSTS.mealdoo };
+    const ask = (day: Day) => () => gate.ask(kitchen, `https://${MEALDOO}/publicmenu/dates/kauniainen/koulut/?menu=koulu&dates=${day}`, () => "read");
+    const [first, ...others] = await Promise.allSettled([
+      oneQuestion(() => gate.keep(kitchen, "one", ask("2027-01-07"), () => HOUR)),
+      oneQuestion(() => gate.keep(kitchen, "two", ask("2027-01-08"), () => HOUR)),
+      oneQuestion(() => gate.list(kitchen, "three", ask("2027-01-11"))),
+    ]);
+    expect(first).toEqual({ status: "fulfilled", value: "read" });
+    for (const other of others) expect(other).toMatchObject({ status: "rejected", reason: { message: expect.stringContaining("wasn't asked") } });
+    expect(hosts.heard).toHaveLength(1);
   });
 
   test("one that has waited too long for its turn doesn't ask, and says so", async () => {

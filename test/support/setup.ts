@@ -50,7 +50,7 @@ export async function program(now: string) {
   };
   const gate = new Gate(kept, send, alone);
   const sources = sourcesOver(gate);
-  return { clock, hosts, kept, database, sources, answers: new Answers(sources, () => clock.at), recipes: new Recipes(cookbooks(gate)) };
+  return { clock, hosts, kept, database, gate, sources, answers: new Answers(sources, () => clock.at), recipes: new Recipes(cookbooks(gate)) };
 }
 
 /** Everything on the disk, as text */

@@ -43,7 +43,13 @@ const sayFrom = ({ at, old }: { at: number; old?: string }): string => `This sch
 function withBefore(menu: Menu, before: Menu): Menu {
   const has = new Set(menu.groups.flatMap((g) => g.days.map((d) => d.day)));
   const more = before.groups.map((g) => ({ ...g, before: true, days: g.days.filter((d) => !has.has(d.day)) })).filter((g) => g.days.length);
-  return more.length ? { ...menu, at: Math.min(menu.at, before.at), groups: [...more, ...menu.groups] } : menu;
+  return {
+    ...menu,
+    at: more.length ? Math.min(menu.at, before.at) : menu.at,
+    groups: [...more, ...menu.groups],
+    undated: menu.undated || before.undated || before.missing.length > 0,
+    missing: [...new Set([...menu.missing, ...before.missing])],
+  };
 }
 const text = z.string().transform(tidy).pipe(z.string().min(1));
 
@@ -226,9 +232,9 @@ class Aromi implements Source {
     if (second && !why) {
       const { before } = again.value;
       if (!before || before.at <= now - BEFORE || days.every((day) => second.groups.some((g) => has(g, day)))) return second;
-      // Errors for them say nothing: the school doesn't have them any more
+      // In doubt, whenever they were read: the school doesn't have them any more
       const old = await read(before.all, { at: 0 });
-      return old ? withBefore(second, old) : second;
+      return old ? withBefore(second, old) : { ...second, undated: true, missing: [...second.missing, `The menu that this school had before is missing: ${failed!.message}`] };
     }
     if (!menu?.groups.some((g) => g.days.length)) throw new Tell(why!);
     if (menu.missing.some((one) => one.includes(why!))) return { ...menu, undated: true };
