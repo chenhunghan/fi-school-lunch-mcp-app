@@ -616,6 +616,55 @@ describe("a school's groups, which hardly change", () => {
     expect(at.hosts.asked).toEqual(["vantaa menus"]);
   });
 
+  test("a group that the school had before is gone 15 days after it was read, also when the ones of now were read again", async () => {
+    // This school's weekday for them is Tuesday
+    const at = await program("2027-01-05T00:00:00+02:00");
+    const start = at.clock.at;
+    const place = at.hosts.restaurants.vantaa.find((r) => r.UniqueCode === "EsimKO")!;
+    at.hosts.cooked = (day) => (day === "2027-01-22" ? undefined : cooked(day));
+    place.groups = ["Syksy"];
+    await at.answers.menu({ school: SCHOOL });
+    place.groups = ["Uusi"];
+    for (const day of [7, 14 - 1 / 1440]) {
+      at.clock.at = start + day * 24 * HOUR;
+      at.hosts.heard = [];
+      await at.answers.menu({ school: SCHOOL, from: "2027-01-22" });
+      expect(at.hosts.asked).toContain("vantaa groups");
+    }
+    at.clock.at = start + 15 * 24 * HOUR;
+    // Something else is written
+    await at.answers.menu({ school: "kauniainen:koulut" });
+    expect(JSON.stringify(at.database.all("SELECT * FROM kept"))).not.toContain("Syksy");
+  });
+
+  test("no day is called unpublished when one of two failed, though which groups there are was read again", async () => {
+    const at = await program(THURSDAY);
+    const school = "espoo:Mallikoulujalukio";
+    await at.answers.menu({ school });
+    at.hosts.cooked = (day) => (day === "2027-01-12" ? undefined : cooked(day));
+    at.hosts.instead = (h) => (h.body.includes('"Name":"Lukio"') ? { status: 500 } : undefined);
+    at.clock.at += LATER;
+    const text = await at.answers.menu({ school, when: "next_week" });
+    expect(text).toMatch(/^NOT ALL: The menu for Lukio is missing: /);
+    expect(text).toContain("Nothing was found for Tue 12 January, and it may be what couldn't be read.");
+    expect(text).not.toContain("No menu is published");
+  });
+
+  test.each(EVERY)("a menu that took long to read isn't used for more than 3 hours after it was asked for (%s)", async (school) => {
+    const at = await program(THURSDAY);
+    at.hosts.instead = (h) => void (/RestaurantMeals|restaurant\/|poweresta/.test(h.host + h.path) && (at.clock.at += 19_000));
+    const start = at.clock.at;
+    await at.answers.menu({ school });
+    at.hosts.heard = [];
+    at.clock.at = start + 3 * HOUR - 1;
+    await at.answers.menu({ school });
+    expect(at.hosts.asked).toEqual([]);
+    // Two groups are read one after the other
+    at.clock.at = start + 3 * HOUR + 19_000 * (school.startsWith("espoo") ? 1 : 0);
+    await at.answers.menu({ school });
+    expect(at.hosts.asked.length).toBeGreaterThan(0);
+  });
+
   test("a day that's over is looked for in the group that the school had then, without reading the groups again", async () => {
     const at = await newTerm();
     at.clock.at += 24 * HOUR;

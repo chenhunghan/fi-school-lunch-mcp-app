@@ -17,9 +17,9 @@ const DAY = 24 * HOUR;
 /** So long a failure is remembered. Waiting for a kitchen that's down takes long each time */
 export const AWAY = 2 * MINUTE;
 /** Whether a list that was read then needn't be read again, and for how long an old one is better than none when that fails */
-export interface Times {
+export interface Times<T = unknown> {
   isGood: (at: number, now: number) => boolean;
-  ends: number;
+  ends: number | ((value: T) => number);
 }
 const within = (ms: number) => (at: number, now: number): boolean => now - at < ms;
 const SCHOOLS: Times = { isGood: within(DAY), ends: 14 * DAY };
@@ -145,7 +145,8 @@ export class Gate {
   }
 
   /**
-   * What's kept under a name, or what `load` brings, kept for as long as `ms` says.
+   * What's kept under a name, or what `load` brings, kept for as long as `ms` says,
+   * from when it was asked for: an answer can take long, and is as old as its question.
    * Whoever asks for the same meanwhile waits for it. `load` can't use this for the
    * same host: it would wait for itself.
    */
@@ -156,14 +157,15 @@ export class Gate {
     return this.turn(kitchen, async () => {
       const meanwhile = kept();
       if (meanwhile !== undefined) return meanwhile;
+      const start = this.now();
       const value = await load();
-      this.write(name, value, ms(value));
+      this.write(name, value, ms(value) - (this.now() - start));
       return value;
     });
   }
 
   /** What hardly changes: a day old at most, or what `times` says. When it can't be read again, the last one with the reason. */
-  async list<T>(kitchen: Kitchen, name: string, load: (had?: T) => Promise<T>, times = SCHOOLS): Promise<Listed<T>> {
+  async list<T>(kitchen: Kitchen, name: string, load: (had?: T) => Promise<T>, times: Times<T> = SCHOOLS): Promise<Listed<T>> {
     const fresh = () => {
       const had = this.kept.get<List<T>>(name);
       return { had, good: had && times.isGood(had.at, this.now()) ? had : undefined };
@@ -175,7 +177,7 @@ export class Gate {
         const meanwhile = fresh();
         if (meanwhile.good) return meanwhile.good;
         const list = { at: this.now(), value: await load(meanwhile.had?.value) };
-        this.write(name, list, times.ends);
+        this.write(name, list, typeof times.ends === "number" ? times.ends : times.ends(list.value));
         return list;
       });
     } catch (err) {

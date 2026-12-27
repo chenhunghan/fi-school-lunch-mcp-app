@@ -205,9 +205,10 @@ class Aromi implements Source {
         async (had) => {
           const all = await this.gate.ask(kitchen, this.url("fi", "GetRestaurantPublicDinerGroups", { id: (school as Place).guid, startDate: start, endDate: addDays(start, DAYS - 1) }), (json) => Groups.parse(json), { school: school.id });
           const before = had && JSON.stringify(had.all) !== JSON.stringify(all) ? { at: now, all: had.all } : had?.before;
-          return { all, ...(before && before.at > now - BEFORE && { before }) };
+          return { all, ...(before && { before }) };
         },
-        { isGood, ends: GROUPS_END },
+        // Reading the ones of now again doesn't keep the ones before for longer
+        { isGood, ends: ({ before }) => (before ? before.at + BEFORE - this.gate.now() : GROUPS_END) },
       );
     let failed: Tell | undefined;
     const read = (all: DinerGroup[], when: Omit<Listed<unknown>, "value">) =>
@@ -220,7 +221,7 @@ class Aromi implements Source {
     const days = asked.filter((day) => day >= today);
     const has = (group: Group, day: Day): boolean => group.days.some((d) => d.day === day);
     /** Whether the groups that the school had before may have a day that's missing here, also one that's over */
-    const lacks = (groups: Group[], { before }: Diners): boolean => before !== undefined && before.at > now - BEFORE && !asked.every((day) => groups.some((g) => has(g, day)));
+    const lacks = (groups: Group[], { before }: Diners): boolean => before !== undefined && !asked.every((day) => groups.some((g) => has(g, day)));
 
     const known = await groups((at) => dateOf(at) >= groupsFrom(school.id, today));
     const menu = await read(known.value.all, known);
@@ -285,7 +286,7 @@ class Aromi implements Source {
     if (groups.length > MOST_GROUPS) missing.push(`This school has ${groups.length} groups, and only the first ${MOST_GROUPS} are here.`);
     // One at a time, and a second group with the same diets costs nothing
     for (const group of found) group.codes = await this.legend(group.asked, language);
-    return { at: Math.min(...found.map((g) => g.at)), until: end, groups: found, of: groups.length, undated, missing, ...groupsAt, language };
+    return { at: Math.min(...found.map((g) => g.at)), until: end, groups: found, of: groups.length, undated: undated || failed !== undefined, missing, ...groupsAt, language };
   }
 
   /** The same letter means something else in another city, and in another language */
