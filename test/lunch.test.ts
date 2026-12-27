@@ -604,6 +604,8 @@ describe("a failure is never a day without lunch", () => {
       expect(hosts.heard).toHaveLength(asked);
       expect(await answers.menu({ school: second })).toContain("Linssipata");
 
+      // Almost two minutes later
+      clock.at += 2 * 60_000 - 1;
       broken.push(path(third));
       await expect(answers.menu({ school: third })).rejects.toThrow(why);
       asked = hosts.heard.length;
@@ -621,8 +623,8 @@ describe("a failure is never a day without lunch", () => {
     const { answers, hosts, clock } = await program(THURSDAY);
     hosts.instead = (h) => (hosts.restaurants.vantaa.slice(0, 2).some((r) => h.path.includes(r.Id)) ? { status: 500 } : undefined);
     for (const school of ["vantaa:EsimAKO", "vantaa:EsimKO"]) {
-      await expect(answers.menu({ school })).rejects.toThrow(/500/);
       clock.at += 2 * 60_000;
+      await expect(answers.menu({ school })).rejects.toThrow(/500/);
     }
     expect(await answers.menu({ school: "vantaa:ItaHakkilaKO" })).toContain("Linssipata");
   });

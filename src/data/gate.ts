@@ -186,12 +186,12 @@ export class Gate {
     return answer;
   }
 
-  /** One that fails can be the only one, and then the others mustn't wait for it. A second one is the whole kitchen's trouble, and it's left alone. */
+  /** One that fails can be the only one, and then the others mustn't wait for it. A second one is the whole kitchen's trouble, and it's left alone. It's never the same one again: that rests for as long. */
   private trouble(kitchen: Kitchen, about: Asked, what: string): Tell {
     const name = `trouble ${kitchen.id}`;
-    const before = this.kept.get<string>(name);
-    this.kept.put(name, about.id, AWAY);
-    return this.failed(before === undefined || before === about.id ? about : kitchen, what);
+    const second = this.kept.get(name) !== undefined;
+    this.kept.put(name, 1, AWAY);
+    return this.failed(second ? kitchen : about, what);
   }
   /** Remembers that it's in trouble, and says so. */
   private failed({ id, name }: Asked, what: string, ms = AWAY): Tell {
