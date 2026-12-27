@@ -7,6 +7,12 @@ import { REPOSITORY } from "./limits.ts";
 
 const HOUR = "public, max-age=3600";
 
+/** An address on the site of the list of servers, when it's known where that is */
+export function atHome(path: string, home = ""): string | undefined {
+  const url = URL.canParse(path, home) ? new URL(path, home) : undefined;
+  return url?.protocol === "https:" ? url.href : undefined;
+}
+
 // The server card: https://github.com/modelcontextprotocol/ext-server-card
 
 const CARD_TYPE = "application/mcp-server-card+json";
@@ -46,7 +52,9 @@ const WORDS = {
     limits: "Limits",
     privacy: "Privacy",
     noted:
-      "This server keeps no log, and doesn't write down who asks. To count requests it remembers internet addresses for up to an hour, only in memory. To share the sources fairly, it notes for an hour how often one of 64 groups of addresses made it ask a source. What the sources answer is kept for a while for whoever asks next, without who asked. They're told what's looked up, not by whom. The company behind your assistant sees your questions and the answers.",
+      "This server keeps no log, and doesn't write down who asks. To count requests it remembers internet addresses for up to an hour, only in memory. To share the sources fairly, it notes when one of 64 groups of addresses made it ask one. A note counts for an hour, and is deleted within two, or later if nobody asks for anything new. What the sources answer is kept for a while for whoever asks next. So the times can show which of the 64 groups something was looked up for, but not for whom. The sources are told what's looked up, and not who asks. The company behind your assistant sees your questions and the answers.",
+    runs: "Who runs this server, and your rights",
+    rights: "/privacy",
     own: "Your own copy",
     copy: `Anyone can run this server for themselves, free and without these limits: [how to do it](${REPOSITORY}#readme).`,
   },
@@ -59,7 +67,9 @@ const WORDS = {
     limits: "Rajat",
     privacy: "Yksityisyys",
     noted:
-      "Tämä palvelin ei pidä lokia eikä kirjoita muistiin, kuka kysyy. Pyyntöjen laskemista varten se muistaa IP-osoitteet enintään tunnin, vain keskusmuistissa. Jotta lähteitä riittää kaikille, se merkitsee tunniksi muistiin, kuinka usein jokin 64 osoiteryhmästä on aiheuttanut haun lähteestä. Lähteiden vastaukset säilytetään jonkin aikaa seuraavaa kysyjää varten, ilman tietoa kysyjästä. Lähteet näkevät, mitä haetaan, mutta eivät sitä, kuka kysyy. Avustajasi tekijä näkee kysymyksesi ja vastaukset.",
+      "Tämä palvelin ei pidä lokia eikä kirjoita muistiin, kuka kysyy. Pyyntöjen laskemista varten se muistaa IP-osoitteet enintään tunnin, vain keskusmuistissa. Jotta lähteitä riittää kaikille, se merkitsee muistiin, milloin jokin 64 osoiteryhmästä on aiheuttanut haun lähteestä. Merkintä vaikuttaa tunnin, ja se poistetaan kahden tunnin kuluessa tai myöhemmin, jos kukaan ei kysy mitään uutta. Lähteiden vastaukset säilytetään jonkin aikaa seuraavaa kysyjää varten. Ajoista voi siis päätellä, mitä ryhmää varten jotakin haettiin, mutta ei sitä, kuka kysyi. Lähteet näkevät, mitä haetaan, mutta eivät sitä, kuka kysyy. Avustajasi tekijä näkee kysymyksesi ja vastaukset.",
+    runs: "Kuka tätä palvelinta ylläpitää, ja mitkä ovat oikeutesi",
+    rights: "/fi/privacy",
     own: "Oma kopio",
     copy: `Kuka tahansa voi ajaa tätä palvelinta itse, maksutta ja ilman näitä rajoja: [ohje](${REPOSITORY}#readme).`,
   },
@@ -67,8 +77,9 @@ const WORDS = {
 
 type Part = { heading: string; level: 1 | 2 } | { text: string } | { address: string } | { list: string[] };
 
-function parts(language: Language, origin: string): Part[] {
+function parts(language: Language, origin: string, home?: string): Part[] {
   const w = WORDS[language];
+  const rights = atHome(w.rights, home);
   const section = (heading: string, body: Part): Part[] => [{ heading, level: 2 }, body];
   return [
     { heading: about.title[language], level: 1 },
@@ -81,6 +92,7 @@ function parts(language: Language, origin: string): Part[] {
     ...section(w.sources, { list: about.sources.map((s) => `[${s.name}](${s.url}): ${s.covers[language]}. ${s.licence[language]}`) }),
     ...section(w.limits, { text: about.limits[language] }),
     ...section(w.privacy, { text: w.noted }),
+    ...(rights ? [{ text: `[${w.runs}](${rights})` }] : []),
     ...section(w.own, { text: w.copy }),
   ];
 }
@@ -107,12 +119,14 @@ function wants(accept: string, type: string): number {
   return one ? Number(one.find((part) => part.startsWith("q="))?.slice(2) ?? 1) : 0;
 }
 
-export function page(request: Request): Response {
+/** `home` is where a list of servers with this one in it is, which also says who runs it. Without it, this page can't */
+export function page(request: Request, home?: string): Response {
   const { origin } = new URL(request.url);
   const language = languageOf(request.headers.get("Accept-Language"));
   const accept = request.headers.get("Accept") ?? "";
-  const all = parts(language, origin);
-  const headers = { "Cache-Control": HOUR, "Content-Language": language, Vary: "Accept, Accept-Language", "X-Content-Type-Options": "nosniff" };
+  const all = parts(language, origin, home);
+  // On a domain of its own, Cloudflare puts scripts into pages by default, to hide mail addresses and to count visitors. By its documentation this keeps them out
+  const headers = { "Cache-Control": `${HOUR}, no-transform`, "Content-Language": language, Vary: "Accept, Accept-Language", "X-Content-Type-Options": "nosniff" };
   const markdown = wants(accept, "text/markdown");
   if (markdown > 0 && markdown >= wants(accept, "text/html")) return new Response(`${all.map(inMarkdown).join("\n\n")}\n`, { headers: { ...headers, "Content-Type": "text/markdown; charset=utf-8" } });
   const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8">

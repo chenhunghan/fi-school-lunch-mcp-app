@@ -4,7 +4,7 @@
   "description": "Its version isn't here: that's in package.json. Neither is its address, which only whoever runs it knows.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["name", "title", "description", "about", "examples", "places", "sources", "limits", "cannot", "search", "check"],
+  "required": ["name", "title", "description", "about", "examples", "places", "sources", "limits", "cannot", "check"],
   "properties": {
     "$schema": { "type": "string" },
     "name": { "description": "The server card's name: a reversed domain, a slash and the server's name", "type": "string", "minLength": 3, "maxLength": 200, "pattern": "^[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+$" },
@@ -53,19 +53,6 @@
       "additionalProperties": false,
       "required": ["en", "fi"],
       "properties": { "en": { "$ref": "#/definitions/lines" }, "fi": { "$ref": "#/definitions/lines" } }
-    },
-    "search": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["needs"],
-      "properties": {
-        "needs": {
-          "description": "A question fits when it has a word from every group. Small letters, basic forms, and stems that change (ruoka, ruoa, ruua). Endings and compounds are up to whoever searches",
-          "type": "array",
-          "minItems": 1,
-          "items": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 3, "pattern": "^[a-zåäö]+$" } }
-        }
-      }
     },
     "check": {
       "description": "One question that shows whether it works, also in holidays. It works when the tool's answer isn't an error and has every text in `expect`",

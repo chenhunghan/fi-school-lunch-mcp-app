@@ -3,11 +3,12 @@ import type { Client } from "@modelcontextprotocol/client";
 import { expect, test } from "vitest";
 import about from "../../../public.json" with { type: "json" };
 import { HOSTS } from "../../../src/data/gate.ts";
-import { MOST_AT_ONCE } from "../../../src/public/limits.ts";
 import { addDays, dateOf, mondayOf } from "../../../src/when.ts";
+import { FOODS } from "../../emulator/kitchens.ts";
 import { CGI, HELSINKI, KAAREA, MEALDOO, NUORTEN, PALMIA, PALVELUKESKUS } from "../../emulator/hosts.ts";
 import { call, computer } from "../../support/computer.ts";
 import { publicServer } from "../../support/public.ts";
+import { program } from "../../support/setup.ts";
 
 const WEEK = { when: "next_week" };
 const FRIDAY = addDays(mondayOf(dateOf(Date.now())), 11);
@@ -58,17 +59,29 @@ test("neither asks nor names the sites whose recipes aren't under an open licenc
   expect(all.find((text) => text.includes("1 kg kalaa"))).toContain(`https://${PALVELUKESKUS}/`);
 });
 
-test("as many questions as one request may hold, of the dearest kind and with nothing kept, stay well under the 50 requests that Cloudflare allows for it", async () => {
-  const at = await publicServer();
-  const dish = (school: string) => ({ name: "lunch_dish", arguments: { school, dish: "Linssipata", day: FRIDAY } });
-  const calls = ["Mattlidens skola", "helsinki:Esim001", "vantaa:EsimKO", "vantaa:EsimAKO", "espoo:Mallikoulujalukio"].map(dish);
-  expect(calls).toHaveLength(MOST_AT_ONCE);
-  const res = await at.send(calls.map((params, id) => ({ jsonrpc: "2.0", id, method: "tools/call", params })));
-  expect([res.status, (await res.text()).match(/Ingredients, as the kitchen gives them/g)?.length]).toEqual([200, MOST_AT_ONCE]);
-  expect(at.hosts.heard.length).toBeLessThan(30);
+test("the dearest question that there can be stays well under the 50 requests that Cloudflare allows for it", async () => {
+  const at = await program("2027-01-11T08:00:00+02:00");
+  const school = "helsinki:Esim001";
+  await at.answers.schools({});
+  // More groups than are looked at, each with codes of its own, and the dish is in every meal of each
+  let term = "autumn";
+  at.hosts.instead = ({ path }) => (path.includes("DinerGroups") ? { body: JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ Name: `${term} ${i}`, DinerGroupId: `${term} ${i}`, DietGroupId: `${term} ${i}` }))) } : undefined);
+  const { cooked } = at.hosts;
+  at.hosts.cooked = (day, where, group) => (group.startsWith("spring") ? cooked(day, where, group)?.map(() => [FOODS.lentil]) : undefined);
+  at.clock.at += 60 * 60_000;
+  await at.answers.menu({ school });
+  // The next day every list is read again, nothing is on the menus of the groups that were kept, and so they're read again too
+  term = "spring";
+  at.clock.at += 23.5 * 60 * 60_000;
+  at.hosts.heard.length = 0;
+  expect(await at.answers.dish({ school: "Esimerkin peruskoulu", dish: "Linssipata" })).toMatch(/9 groups, and only the first 4 are here.* It's in 8 meals, and only 4 were looked at/);
+  const asked = Object.fromEntries([...Map.groupBy(at.hosts.asked, (what) => what.replace(/^(espoo|vantaa|palmia) list/, "other lists"))].map(([what, all]) => [what, all.length]));
+  expect(asked).toEqual({ "helsinki list": 1, "other lists": 3, "helsinki menus": 8, "helsinki groups": 1, "helsinki codes": 8, "helsinki ingredients": 4 });
+  // None is sent twice from the same handler (src/worker/relay.ts)
+  expect(at.hosts.heard).toHaveLength(25);
 });
 
-test("one caller with many schools leaves half of a kitchen for the others, also after the server has ended", async () => {
+test("one caller with many schools leaves a part of a kitchen for the others, also after the server has ended", async () => {
   const at = await publicServer();
   at.hosts.restaurants.helsinki.push(...Array.from({ length: HOSTS.helsinki.most }, (_, i) => ({ Id: `many-${i}`, UniqueCode: `Many${i}`, Name: `Keksitty koulu ${i}`, type: "Kouluravintolat", groups: ["A"] })));
   const menu = (client: Client, i: number) => call(client, "menu", { school: `helsinki:Many${i}`, ...WEEK });
@@ -76,12 +89,12 @@ test("one caller with many schools leaves half of a kitchen for the others, also
   const said: string[] = [];
   for (let i = 0; i < HOSTS.helsinki.most / 2; i++) said.push(await menu(greedy, i));
   expect(said[0]).toContain("Linssipata");
-  expect(said.at(-1)).toMatch(/^Helsinki's menu service is asked at most 60 times an hour, and your assistant's internet address has used its half\. The rest is for others\. It can go on after \d\d:\d\d\.$/);
+  expect(said.at(-1)).toMatch(/^Helsinki's menu service is asked at most 60 times an hour\. Your assistant's internet address, and addresses counted together with yours, have used their share, and the rest is for others\. Ask again after \d\d:\d\d\.$/);
   expect(at.hosts.heard).toHaveLength(HOSTS.helsinki.most / 2);
 
   await at.evict();
   greedy = await at.assistant("192.0.2.1");
-  expect(await menu(greedy, 50)).toContain("has used its half");
+  expect(await menu(greedy, 50)).toContain("have used their share");
   const other = await at.assistant("198.51.100.7");
   expect(await menu(other, 50)).toContain("Linssipata");
   // What somebody has asked for already is there for everyone, and so are the other kitchens

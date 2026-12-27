@@ -21,17 +21,18 @@ const current = new AsyncLocalStorage<string>();
 export const askingFor = <T>(caller: string, run: () => T): T => current.run(caller, run);
 const caller = (): string => current.getStore() ?? "";
 
-/** In the public server the only limits that are kept are the sources'. One caller gets half of each, and what's left is for the others. */
+/** In the public server the only limits that are kept are the sources'. One caller gets half of what the others have left, so there's something for the next one. */
 export class SharedKept extends Kept {
-  override allow(...limits: Limit[]): ReturnType<Kept["allow"]> {
-    const halves = limits.map((limit) => ({ ...limit, what: `${limit.what} by ${groupOf(caller())}`, most: Math.ceil(limit.most / 2) }));
-    const allowed = super.allow(...limits, ...halves);
-    if (allowed.ok || limits.some((limit) => this.isFull(limit))) return allowed;
-    const [{ what, most }] = limits as [Limit];
-    const source = SOURCES.find(({ id }) => what.endsWith(` ${id}`))?.name ?? "This source";
-    throw new Tell(`${source} is asked at most ${most} times an hour, and your assistant's internet address has used its half. The rest is for others. It can go on after ${clock(this.now() + allowed.waitMs + 59_999)}.`);
+  override allow(limit: Limit): ReturnType<Kept["allow"]> {
+    const own = { ...limit, what: `${limit.what} by ${groupOf(caller())}` };
+    const all = this.used(limit);
+    if (all >= limit.most) return super.allow(limit);
+    const allowed = super.allow(limit, { ...own, most: Math.ceil((limit.most - (all - this.used(own))) / 2) });
+    if (allowed.ok) return allowed;
+    const source = SOURCES.find(({ id }) => limit.what.endsWith(` ${id}`))?.name ?? "This source";
+    throw new Tell(`${source} is asked at most ${limit.most} times an hour. Your assistant's internet address, and addresses counted together with yours, have used their share, and the rest is for others. Ask again after ${clock(this.now() + allowed.waitMs + 59_999)}.`);
   }
-  private isFull = ({ what, most, ms }: Limit): boolean => (this.get<number[]>(`times ${what}`) ?? []).filter((at) => at > this.now() - ms).length >= most;
+  private used = ({ what, ms }: Limit): number => (this.get<number[]>(`times ${what}`) ?? []).filter((at) => at > this.now() - ms).length;
 }
 
 /** For each source one at a time. The callers take turns, so nobody waits for all of somebody else's questions. */

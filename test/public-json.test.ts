@@ -4,7 +4,6 @@ import { Ajv } from "@modelcontextprotocol/server/validators/ajv";
 import { describe, expect, test } from "vitest";
 import about from "../public.json" with { type: "json" };
 import schema from "../public.schema.json" with { type: "json" };
-import { fold } from "../src/schools.ts";
 import type { FakeHosts, Instead } from "./emulator/hosts.ts";
 import { program } from "./support/setup.ts";
 
@@ -19,7 +18,6 @@ test("is as its schema says, which misses nothing", () => {
     { subdomain: "lunch" },
     { examples: { ...about.examples, en: about.examples.en.slice(0, 1) } },
     { sources: [{ ...about.sources[0], licence: undefined }] },
-    { search: { needs: [] } },
     { check: { ...about.check, expect: [] } },
   ]) expect(valid({ ...about, ...wrong }), JSON.stringify(wrong)).toBe(false);
 });
@@ -31,12 +29,6 @@ test("knows nothing of where it's listed, and names no source of recipes without
   // The towns that the README names, and no other
   const readme = readFileSync("README.md", "utf8");
   for (const { fi } of about.places) expect(readme).toContain(fi);
-});
-
-test("its own examples fit its words to search by, and other questions about schools don't", () => {
-  const found = (question: string) => about.search.needs.every((group) => group.some((word) => fold(question).includes(fold(word))));
-  for (const example of [...about.examples.en, ...about.examples.fi, "Mitä koululounaaksi?", "Kouluruuan reseptejä", "Vad blir det till skollunch i Esbo?"]) expect(found(example), example).toBe(true);
-  for (const other of ["When does school start?", "Where can I have lunch in Helsinki?", "Wilma-viestit koulusta"]) expect(found(other), other).toBe(false);
 });
 
 describe("the question that shows whether it works", () => {

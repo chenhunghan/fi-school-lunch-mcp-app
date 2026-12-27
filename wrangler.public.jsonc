@@ -2,13 +2,18 @@
 // your own server, the Deploy button and `npm run deploy` use wrangler.jsonc, and never this.
 // It belongs in a Cloudflare account of its own, because everybody's requests use up that account's day:
 //   npx wrangler deploy --config wrangler.public.jsonc --domain <its address>
-// With `--var HOME:https://<a list of servers>`, /.well-known/poppy.json leads there.
+// Then set a rate limiting rule for /mcp on that domain, under Security in Cloudflare's dashboard, before
+// anyone gets the address. Nothing here can set it. The server's own limits begin anew whenever its object
+// ends, and what they refuse costs a part of the account's day too. The free plan has one rule for a domain:
+// so many requests in 10 seconds from one address (seen in Cloudflare's documentation on 27 December 2026).
+// With `--var HOME:https://<a list of servers>`, /.well-known/poppy.json leads there, and the page to its
+// /privacy (/fi/privacy in Finnish), which says who runs the server.
 // Never rename the binding or the Durable Object class; migrations are append-only.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "fi-school-lunch-public",
   "main": "src/public/index.ts",
-  // Only the domain that it's deployed with: at a second address the limits in front of the first wouldn't hold
+  // Only the domain that it's deployed with: at a second address the rule for the first wouldn't hold
   "workers_dev": false,
   "preview_urls": false,
   "compatibility_date": "2026-12-01",

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { Client, type ClientOptions, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { Miniflare, type MiniflareOptions } from "miniflare";
 import { unstable_readConfig } from "wrangler";
-import { MOST_AT_ONCE } from "../../src/public/limits.ts";
 import { FakeHosts } from "../emulator/hosts.ts";
 import { PUBLIC_WORKER } from "./build.ts";
 import { later, temporaryFolder } from "./setup.ts";
@@ -95,14 +94,14 @@ export async function publicServer({ bindings = {}, folder = temporaryFolder(), 
     get: (path: string, init: RequestInit = {}) => fetch(new URL(path, origin), { redirect: "manual", ...init }),
     /** One request of an assistant at this address */
     send,
-    /** So many requests, which cost it nothing to answer, and the status of the last answer */
+    /** So many requests, which cost it nothing to answer: 200 when all of them were answered */
     async pings(n: number, from?: string): Promise<number> {
       let status = 0;
-      for (let left = n; left > 0; left -= MOST_AT_ONCE) {
-        const res = await send(Array.from({ length: Math.min(left, MOST_AT_ONCE) }, (_, id) => ({ jsonrpc: "2.0", id, method: "ping" })), from);
+      for (let left = n; left > 0; left -= 20) {
+        const all = await Promise.all(Array.from({ length: Math.min(left, 20) }, (_, id) => send({ jsonrpc: "2.0", id, method: "ping" }, from)));
         // To its end, or it would keep the object
-        await res.text();
-        status = res.status;
+        for (const res of all) await res.text();
+        status = Math.max(status, ...all.map((res) => res.status));
       }
       return status;
     },

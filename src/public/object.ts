@@ -9,13 +9,13 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { Gate } from "../data/gate.ts";
 import { databaseOf, inEu, QUIET } from "../worker/durable.ts";
 import { type Relay, relayed, through } from "../worker/relay.ts";
-import { LastHour, MOST_AT_ONCE, refuse, requestsIn } from "./limits.ts";
+import { LastHour, refuse } from "./limits.ts";
 import { serverOver } from "./own.ts";
 import { askingFor, SharedKept, turns } from "./sharing.ts";
 
 export interface PublicEnv {
   PUBLIC: DurableObjectNamespace<PublicServer>;
-  /** Where a list of servers with this one in it is, "https://example.com". It isn't needed */
+  /** Where a list of servers with this one in it is, "https://example.com", with who runs them at /privacy and /fi/privacy. It isn't needed */
   HOME?: string;
 }
 
@@ -37,20 +37,11 @@ export class PublicServer extends DurableObject<PublicEnv> {
     this.server = serverOver(new Gate(kept, relayed, turns()));
   }
 
-  /** An assistant's request, whose size index.ts has checked. */
+  /** An assistant's request, whose form and size index.ts has checked. */
   answerAnyone(request: Request, caller: string, relay: Relay): Promise<Response> {
     return through(relay, async () => {
-      const text = await request.clone().text();
-      let body: unknown;
-      try {
-        body = JSON.parse(text);
-      } catch {
-        // The SDK says what's wrong with it
-      }
-      const requests = requestsIn(body);
-      if (requests > MOST_AT_ONCE) return refuse(400, `This server answers at most ${MOST_AT_ONCE} questions in one request.`);
-      const full = this.lastHour.count(caller, requests);
-      if (full) return refuse(429, full.why, { body, waitMs: full.waitMs });
+      const full = this.lastHour.count(caller);
+      if (full) return refuse(429, full.why, { question: await request.text(), waitMs: full.waitMs });
       return askingFor(caller, () => createMcpHandler(this.unwatched, { logger: QUIET, maxSubscriptions: 0 }).fetch(request));
     });
   }

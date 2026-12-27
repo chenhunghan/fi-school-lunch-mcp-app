@@ -20,6 +20,8 @@ function sharing() {
   const open = (alone: Alone = turns()) => new Gate(new SharedKept(database, undefined, () => clock.at), send, alone);
   const at = {
     clock,
+    /** All that's written down */
+    written: () => JSON.stringify(database.all("SELECT * FROM kept")),
     gate: open(),
     again: () => (at.gate = open()),
     get sent() {
@@ -41,16 +43,28 @@ function sharing() {
 describe.each(SOURCES as { id: string; name: string; most: number }[])("$name, asked at most $most times an hour", (source) => {
   const half = Math.ceil(source.most / 2);
 
-  test("gives one caller half, also after the server has ended and started again, and the rest to the others", async () => {
+  test("gives each caller half of what the others have left, also after the server has ended and started again", async () => {
     const at = sharing();
-    expect(await at.all(source, ONE)).toEqual([half, `${source.name} is asked at most ${source.most} times an hour, and your assistant's internet address has used its half. The rest is for others. It can go on after 09:00.`]);
+    const no = `${source.name} is asked at most ${source.most} times an hour. Your assistant's internet address, and addresses counted together with yours, have used their share, and the rest is for others. Ask again after 09:00.`;
+    expect(await at.all(source, ONE)).toEqual([half, no]);
     at.again();
     expect((await at.all(source, ONE))[0]).toBe(0);
-    // Asking for more in vain takes nothing from the others
-    const [n, no] = await at.all(source, OTHERS[0]!);
-    expect(n).toBe(source.most - half);
-    expect(no).toBe(`${source.name} has been asked ${source.most} times in the last hour, the most this server does. It can go on after 09:00.`);
-    // Then it's nobody's fault
+    let left = source.most - half;
+    for (const other of OTHERS) {
+      const [n, why] = await at.all(source, other);
+      expect(n).toBe(Math.ceil(left / 2));
+      left -= n;
+      if (!left) {
+        // Then it's nobody's fault
+        expect(why).toBe(`${source.name} has been asked ${source.most} times in the last hour, the most this server does. It can go on after 09:00.`);
+        break;
+      }
+      expect(why).toBe(no);
+      // Asking for more in vain takes nothing from the others, and nobody has a second share
+      expect(await at.all(source, ONE)).toEqual([0, no]);
+      expect(await at.all(source, other)).toEqual([0, no]);
+    }
+    expect(left).toBe(0);
     expect((await at.all(source, ONE))[1]).toContain(`has been asked ${source.most} times`);
     expect(at.sent).toBe(source.most);
   });
@@ -67,7 +81,7 @@ describe.each(SOURCES as { id: string; name: string; most: number }[])("$name, a
   });
 });
 
-test("one source that's used up takes nothing from another, and the half comes back bit by bit", async () => {
+test("one source that's used up takes nothing from another, and the share comes back bit by bit", async () => {
   const [first, second] = SOURCES as [(typeof SOURCES)[number], (typeof SOURCES)[number]];
   const at = sharing();
   await at.ask(first, ONE);
@@ -75,7 +89,32 @@ test("one source that's used up takes nothing from another, and the half comes b
   await at.all(first, ONE);
   await at.ask(second, ONE);
   at.clock.at += 30 * MINUTE;
-  expect(await at.all(first, ONE)).toEqual([1, expect.stringContaining("It can go on after 09:30.")]);
+  expect(await at.all(first, ONE)).toEqual([1, expect.stringContaining("Ask again after 09:30.")]);
+});
+
+test("what's older than an hour takes nothing from a share, also when newer times are kept with it", async () => {
+  const [source] = SOURCES as [(typeof SOURCES)[number] & { most: number }];
+  const at = sharing();
+  for (const other of OTHERS) while (at.sent < source.most - 1 && (await at.ask(source, other).then(() => true, () => false)));
+  at.clock.at += HOUR - 1;
+  await at.ask(source, ONE);
+  expect(at.sent).toBe(source.most);
+  at.clock.at += 1;
+  expect((await at.all(source, ONE))[0]).toBe(Math.ceil(source.most / 2) - 1);
+});
+
+test("when somebody asked is deleted within two hours, once anybody asks for something new, as the page says", async () => {
+  const [first, second] = SOURCES as [(typeof SOURCES)[number], (typeof SOURCES)[number]];
+  const at = sharing();
+  const start = at.clock.at;
+  await at.ask(first, ONE);
+  at.clock.at += HOUR - 1;
+  await at.ask(first, ONE);
+  expect(at.written()).toContain(String(start));
+  at.clock.at = start + 2 * HOUR;
+  await at.ask(second, OTHERS[0]!);
+  expect(at.written()).not.toContain(String(start));
+  expect(at.written()).not.toContain(` by ${groupOf(ONE)}"`);
 });
 
 test("an address is one of 64, and no more can be told from it", () => {

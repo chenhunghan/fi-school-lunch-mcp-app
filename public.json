@@ -7,7 +7,7 @@
   },
   "description": {
     "en": "School lunch menus in Helsinki, Espoo, Vantaa, Kauniainen and some other towns, and home recipes.",
-    "fi": "Koulujen ruokalistat Helsingissä, Espoossa, Vantaalla, Kauniaisissa ja muualla sekä reseptejä."
+    "fi": "Koulujen ruokalistat Helsingissä, Espoossa, Vantaalla ja muutamassa muussa kunnassa sekä reseptejä."
   },
   "about": {
     "en": "Tells what schools serve for lunch, from the kitchens' own public menus: the dishes, what their diet codes mean in that city, and the ingredients where the kitchen gives them. It also finds home-size recipes of school food. No city, school or kitchen made, checked or approved it.",
@@ -113,8 +113,8 @@
     }
   ],
   "limits": {
-    "en": "Free, without an account, and shared by everyone. One internet address gets up to 1,000 requests an hour, and all together 3,000. Each kitchen's service is asked only so often, so in a busy hour a menu that nobody has asked for yet may have to wait. Menus are up to 3 hours old.",
-    "fi": "Maksuton, ilman tunnuksia ja kaikille yhteinen. Yhdestä IP-osoitteesta voi tehdä enintään 1 000 pyyntöä tunnissa ja kaikki yhteensä 3 000. Kunkin keittiön palvelusta haetaan tietoja vain rajallisesti, joten vilkkaana hetkenä ruokalista, jota kukaan ei ole vielä kysynyt, voi joutua odottamaan. Ruokalistat ovat enintään 3 tuntia vanhoja."
+    "en": "Free, without an account, and shared by everyone. One internet address gets up to 200 requests a minute and 1,000 an hour, and all together 3,000 an hour. Each kitchen's service is asked only so often, so in a busy hour a menu that nobody has asked for yet may have to wait. Menus are up to 3 hours old.",
+    "fi": "Maksuton, ilman tunnuksia ja kaikille yhteinen. Yhdestä IP-osoitteesta voi tehdä enintään 200 pyyntöä minuutissa ja 1 000 tunnissa ja kaikista yhteensä 3 000 tunnissa. Kunkin keittiön palvelusta haetaan tietoja vain rajallisesti, joten vilkkaana hetkenä ruokalista, jota kukaan ei ole vielä kysynyt, voi joutua odottamaan. Ruokalistat ovat enintään 3 tuntia vanhoja."
   },
   "cannot": {
     "en": [
@@ -130,12 +130,6 @@
       "Näyttää ruokalistoja niistä Helsingin kouluista, joissa ruoan tekee Compass Group tai Sodexo: niistä se antaa linkin",
       "Etsiä päiväkotien tai muiden kaupunkien koulujen ruokalistoja",
       "Muistaa kouluasi: sen tekee avustajasi"
-    ]
-  },
-  "search": {
-    "needs": [
-      ["school", "pupil", "koulu", "lukio", "oppilas", "oppilaa", "skola", "skollunch", "skolmat"],
-      ["lunch", "food", "meal", "menu", "dish", "recipe", "lounas", "lounaa", "ruoka", "ruoa", "ruua", "ruokalista", "syödä", "syövät", "resepti", "skollunch", "skolmat", "matsedel", "recept"]
     ]
   },
   "check": {

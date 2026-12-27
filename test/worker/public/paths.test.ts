@@ -64,13 +64,27 @@ describe("the list of servers with this one in it", () => {
     }
   });
 
+  test.each([
+    ["en", "Who runs this server, and your rights", "/privacy"],
+    ["fi", "Kuka tätä palvelinta ylläpitää, ja mitkä ovat oikeutesi", "/fi/privacy"],
+  ])("says who runs the server, and the page leads there (%s)", async (language, text, path) => {
+    const at = await publicServer({ bindings: { HOME } });
+    const page = async (Accept: string) => (await at.get("/", { headers: { Accept, "Accept-Language": language } })).text();
+    expect(await page("text/html")).toContain(`<a href="${HOME}${path}">${text}</a>`);
+    expect(await page("text/markdown")).toContain(`\n[${text}](${HOME}${path})\n`);
+  });
+
   // On a computer HOME is the person's folder, which wrangler could take for it
   test.each([undefined, "", "/Users/x", "http://list.example.com", "list.example.com", "javascript:alert(1)"])("isn't, when it's %j", async (home) => {
     const at = await publicServer({ bindings: home === undefined ? {} : { HOME: home } });
     const res = await at.get(POPPY);
     expect([res.status, res.headers.get("Location"), await res.text()]).toEqual([404, null, "Not found"]);
-    // And nothing else needs it
-    expect((await at.get("/")).status).toBe(200);
+    // And nothing else needs it. The page says nothing about who runs the server then
+    for (const Accept of ["text/html", "text/markdown"]) for (const language of ["en", "fi"]) {
+      const page = await at.get("/", { headers: { Accept, "Accept-Language": language } });
+      expect(page.status).toBe(200);
+      expect(await page.text()).not.toMatch(/privacy\b|\/Users|alert|Who runs|ylläpitää/);
+    }
   });
 });
 
@@ -146,6 +160,8 @@ describe("the page", () => {
     for (const res of [page, markdown]) {
       expect(res.headers.get("Content-Language")).toBe(language);
       expect(res.headers.get("Vary")).toBe("Accept, Accept-Language");
+      // On a domain, Cloudflare would otherwise put scripts into the page
+      expect(res.headers.get("Cache-Control")).toBe("public, max-age=3600, no-transform");
     }
     expect(html).toContain(`<html lang="${language}">`);
     for (const all of [plain(html), text]) for (const one of [...said(language), `${at.origin}/mcp`]) expect(all).toContain(one);
