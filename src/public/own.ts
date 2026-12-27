@@ -4,7 +4,7 @@
  * every project that has them.
  */
 import { Answers } from "../answers.ts";
-import { type Gate, HOSTS } from "../data/gate.ts";
+import { type Gate, type Host, HOSTS } from "../data/gate.ts";
 import { sourcesOver } from "../data/readers.ts";
 import { cookbooks } from "../data/recipes.ts";
 import { Recipes } from "../recipes.ts";
@@ -19,8 +19,18 @@ import { createServer } from "../server.ts";
  */
 export const MOST = { inMinute: 200, fromAll: 3_000 };
 
-/** The services that share a limit, by their ids in the storage */
-export const SOURCES: { id: string; name: string }[] = Object.values(HOSTS);
+/**
+ * The services that have a limit, by their ids in the storage. Of one that isn't
+ * `alike`, each caller gets a share. All recipes are on one page, which the first who
+ * asks brings for everybody.
+ */
+export const SOURCES: { id: string; name: string; most: number; alike?: boolean }[] = Object.values(HOSTS).map((host: Host) => ({ ...host, alike: host === HOSTS.palvelukeskus }));
+
+/** What the page says about what's kept, right after what's true of every public server */
+export const KEPT = {
+  en: "What the sources answer is kept for a while for whoever asks next. So the times of the notes can show which of the 64 groups something was looked up for, but not for whom.",
+  fi: "Lähteiden vastaukset säilytetään jonkin aikaa seuraavaa kysyjää varten. Merkintöjen ajoista voi siis päätellä, minkä ryhmän kysymystä varten jotakin haettiin, mutta ei sitä, kuka kysyi.",
+};
 
 /** Recipes are other people's texts: only those under an open licence are given to everyone. A new one has to be added here */
 const OPEN = new Set(["hel"]);

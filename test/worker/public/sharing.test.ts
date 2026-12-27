@@ -1,17 +1,19 @@
 /** What one caller leaves of a source for the others. Names no source, tool or town, so it's the same in every project with a public server. */
 import { readFileSync } from "node:fs";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { type Alone, Gate, HOUR } from "../../../src/data/gate.ts";
 import type { Send } from "../../../src/data/send.ts";
-import { SOURCES } from "../../../src/public/own.ts";
+import { KEPT, SOURCES } from "../../../src/public/own.ts";
 import { page } from "../../../src/public/pages.ts";
-import { askingFor, groupOf, SharedKept, turns, untilShare } from "../../../src/public/sharing.ts";
-import { memory } from "../../support/setup.ts";
+import { asker, askingFor, groupOf, SharedKept, turns, untilShare } from "../../../src/public/sharing.ts";
+import { later, memory } from "../../support/setup.ts";
 
 const ONE = "192.0.2.1";
 /** Others, each in another of the 64 groups */
 const OTHERS = Array.from({ length: 250 }, (_, i) => `198.51.100.${i}`).filter((a, i, all) => groupOf(a) !== groupOf(ONE) && all.findIndex((b) => groupOf(b) === groupOf(a)) === i);
 const MINUTE = 60_000;
+/** Of one that's alike for everybody nobody has a share */
+const SHARED = SOURCES.filter((source) => !source.alike) as { id: string; name: string; most: number }[];
 /** What people are told about it */
 const told = async () => {
   const said = (language: string) => page(new Request("https://some.example.com/", { headers: { Accept: "text/markdown", "Accept-Language": language } })).text();
@@ -35,7 +37,7 @@ function sharing() {
       return sent;
     },
     /** One request to a source for this caller */
-    ask: (source: { id: string; name: string }, caller: string): Promise<unknown> => askingFor(caller, () => at.gate.ask({ ...source, host: source as never }, `https://source.example/${Math.random()}`, String)),
+    ask: (source: { id: string; name: string }, caller: string, network?: string): Promise<unknown> => askingFor(caller, () => at.gate.ask({ ...source, host: source } as never, `https://source.example/${Math.random()}`, String as never), network),
     /** How many this caller gets, and what it's told then */
     async all(source: { id: string; name: string }, caller: string): Promise<[number, string]> {
       for (let n = 0; ; n++) {
@@ -47,7 +49,7 @@ function sharing() {
   return at;
 }
 
-describe.each(SOURCES as { id: string; name: string; most: number }[])("$name, asked at most $most times an hour", (source) => {
+describe.each(SHARED)("$name, asked at most $most times an hour", (source) => {
   const half = Math.ceil(source.most / 2);
 
   test("gives each caller half of what the others have left, also after the server has ended and started again", async () => {
@@ -88,8 +90,21 @@ describe.each(SOURCES as { id: string; name: string; most: number }[])("$name, a
   });
 });
 
-test("one source that's used up takes nothing from another, and the share comes back bit by bit", async () => {
-  const [first, second] = SOURCES as [(typeof SOURCES)[number], (typeof SOURCES)[number]];
+test.each((SOURCES as (typeof SHARED)[number][]).filter((source) => !SHARED.includes(source)))("$name, alike for everybody, is asked for the first who needs it, and never more than $most times an hour", async (source) => {
+  const at = sharing();
+  const used = `${source.name} has been asked ${source.most} times in the last hour, the most this server does. It can go on after 09:00.`;
+  expect(await at.all(source, ONE)).toEqual([source.most, used]);
+  at.again();
+  expect(await at.all(source, OTHERS[0]!)).toEqual([0, used]);
+  expect(at.sent).toBe(source.most);
+  // So nothing has to be noted of who made it ask
+  expect(at.written()).not.toMatch(/ by \d/);
+  at.clock.at += HOUR;
+  expect((await at.all(source, OTHERS[0]!))[0]).toBe(source.most);
+});
+
+test.skipIf(SHARED.length < 2)("one source that's used up takes nothing from another, and the share comes back bit by bit", async () => {
+  const [first, second] = SHARED as [(typeof SHARED)[number], (typeof SHARED)[number]];
   const at = sharing();
   await at.ask(first, ONE);
   at.clock.at += 30 * MINUTE;
@@ -99,8 +114,17 @@ test("one source that's used up takes nothing from another, and the share comes 
   expect(await at.all(first, ONE)).toEqual([1, expect.stringContaining("Ask again after 09:30.")]);
 });
 
+test("all of a caller's networks have one share, and only a project's private answers tell them apart", async () => {
+  const [source] = SHARED as [(typeof SHARED)[number]];
+  const at = sharing();
+  let got = 0;
+  for (let i = 0; i < source.most; i++) got += await at.ask(source, ONE, `network ${i % 2}`).then(() => 1, () => 0);
+  expect(got).toBe(Math.ceil(source.most / 2));
+  expect([askingFor(ONE, asker, "network 1"), askingFor(ONE, asker), asker()]).toEqual(["network 1", ONE, ""]);
+});
+
 test("a caller is told the first moment at which its share has room, also when that's because of the others", async () => {
-  const [source] = SOURCES as [(typeof SOURCES)[number] & { most: number }];
+  const [source] = SHARED as [(typeof SHARED)[number]];
   const at = sharing();
   for (const other of OTHERS) while (at.sent < source.most - 2 && (await at.ask(source, other).then(() => true, () => false)));
   at.clock.at += 55 * MINUTE;
@@ -120,6 +144,9 @@ test("a caller is told the first moment at which its share has room, also when t
   expect(last.sent).toBe(source.most);
   expect((await last.all(source, ONE))[1]).toMatch(/It can go on after 09:10\.$/);
   expect((await last.all(source, "a new one"))[1]).toMatch(/It can go on after 09:00\.$/);
+  // Then one has ended, and it's no longer the whole hour that's full, but still this caller's share
+  last.clock.at += 50 * MINUTE;
+  expect(await last.all(source, ONE)).toEqual([0, expect.stringContaining("have used their share")]);
 });
 
 test("the told moment is the first one, whoever has asked when", () => {
@@ -152,7 +179,7 @@ test("each of several limits is counted and shared, or none is", () => {
 });
 
 test("what's older than an hour takes nothing from a share, also when newer times are kept with it", async () => {
-  const [source] = SOURCES as [(typeof SOURCES)[number] & { most: number }];
+  const [source] = SHARED as [(typeof SHARED)[number]];
   const at = sharing();
   for (const other of OTHERS) while (at.sent < source.most - 1 && (await at.ask(source, other).then(() => true, () => false)));
   at.clock.at += HOUR - 1;
@@ -163,7 +190,7 @@ test("what's older than an hour takes nothing from a share, also when newer time
 });
 
 test("when somebody asked is deleted within two hours, once anybody asks for something new, as the page says", async () => {
-  const [first, second] = SOURCES as [(typeof SOURCES)[number], (typeof SOURCES)[number]];
+  const [first, second = first] = SHARED as [(typeof SHARED)[number], (typeof SHARED)[number]?];
   const at = sharing();
   const start = at.clock.at;
   await at.ask(first, ONE);
@@ -185,7 +212,8 @@ test("an address is one of 64, and no more can be told from it, as the page says
   expect([groups.size, Math.min(...groups), Math.max(...groups)]).toEqual([64, 0, 63]);
   const { en, fi, security } = await told();
   expect(en).toContain(`when one of ${groups.size} groups of addresses made it ask one.`);
-  expect(en).toContain(`which of the ${groups.size} groups`);
+  // Not every server keeps what would show it
+  for (const [said] of KEPT.en.matchAll(/which of the \d+ groups/g)) expect(said).toBe(`which of the ${groups.size} groups`);
   expect(fi).toContain(`milloin jokin ${groups.size} osoiteryhmästä on aiheuttanut`);
   expect(security).toContain(`when one of ${groups.size} groups of addresses made it ask`);
 });
@@ -199,12 +227,13 @@ describe("the queue for a source", () => {
     const settled = () => new Promise((r) => setTimeout(r));
     return {
       begun,
-      ask: (caller: string, name: string, source = "a") =>
+      ask: (caller: string, name: string, source = "a", network?: string) =>
         askingFor(caller, () =>
           alone(source, () => {
             begun.push(name);
             return new Promise<string>((done, failed) => ends.push((err) => (err ? failed(err) : done(name))));
           }),
+          network,
         ),
       async end(err?: Error) {
         ends.shift()!(err);
@@ -220,13 +249,72 @@ describe("the queue for a source", () => {
     await q.settled();
     expect(q.begun).toEqual(["1a"]);
     for (let i = 0; i < all.length; i++) await q.end();
-    expect(q.begun).toEqual(["1a", "1b", "2a", "3a", "1c", "2b", "1d"]);
+    expect(q.begun).toEqual(["1a", "2a", "3a", "1b", "2b", "1c", "1d"]);
     expect(await Promise.all(all)).toEqual(["1a", "1b", "1c", "1d", "2a", "3a", "2b"]);
     // And begins anew when it has been empty
     const next = q.ask("one", "1e");
     await q.settled();
     await q.end();
     expect(await next).toBe("1e");
+  });
+
+  // Nobody waits for two slow answers to the same person's questions: that takes longer than a question may
+  test("whoever has just had a turn comes after all who wait, however many questions it still has", async () => {
+    const q = queue();
+    for (const name of ["1a", "1b", "1c", "1d"]) void q.ask("one", name);
+    for (const name of ["2a", "2b", "2c"]) {
+      // Two comes back during each turn of one's, and one has asked for more before that
+      void q.ask("one", `more after ${name}`);
+      void q.ask("two", name);
+      await q.end();
+      expect(q.begun.at(-1)).toBe(name);
+      await q.end();
+    }
+    expect(q.begun).toEqual(["1a", "2a", "1b", "2b", "1c", "2c", "1d"]);
+    // One who comes during two's turn is before one's next, and before two's
+    void q.ask("two", "2d");
+    void q.ask("two", "2e");
+    await q.end();
+    void q.ask("three", "3a");
+    await q.end();
+    expect(q.begun.slice(7)).toEqual(["2d", "more after 2a"]);
+    await q.end();
+    expect(q.begun.at(-1)).toBe("3a");
+  });
+
+  test("all of a caller's networks have one turn", async () => {
+    const q = queue();
+    const all = [q.ask("one", "1a"), q.ask("one", "1b", "a", "network 1"), q.ask("one", "1c", "a", "network 2"), q.ask("two", "2a")];
+    for (let i = 0; i < all.length; i++) await q.end();
+    expect(q.begun).toEqual(["1a", "2a", "1b", "1c"]);
+  });
+
+  test("a caller who's alone waits for nothing but its own questions, and nobody who's done is remembered", async () => {
+    const made: Map<unknown, unknown>[] = [];
+    vi.stubGlobal("Map", class<K, V> extends Map<K, V> {
+      constructor() {
+        super();
+        made.push(this);
+      }
+    });
+    later(() => vi.unstubAllGlobals());
+    const q = queue();
+    // At once, without even a tick
+    const all = [q.ask("one", "1a"), q.ask("one", "1b"), q.ask("one", "1c")];
+    expect(q.begun).toEqual(["1a"]);
+    await q.end();
+    await q.end();
+    expect(q.begun).toEqual(["1a", "1b", "1c"]);
+    all.push(q.ask("two", "2a"), q.ask("three", "3a"), q.ask("two", "2b"), q.ask("two", "other", "b"));
+    const kept = () => made.flatMap((map) => [...map.keys()]);
+    expect(kept()).toEqual(expect.arrayContaining(["a", "two", "three", "b"]));
+    for (let i = 0; i < 5; i++) await q.end();
+    expect(await Promise.all(all)).toHaveLength(7);
+    expect(kept()).toEqual([]);
+    const last = q.ask("one", "1d");
+    expect(q.begun.at(-1)).toBe("1d");
+    await q.end();
+    expect(await last).toBe("1d");
   });
 
   test("goes on after a failure, and one source doesn't wait for another", async () => {

@@ -3,6 +3,7 @@ import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import about from "../../../public.json" with { type: "json" };
 import packageJson from "../../../package.json" with { type: "json" };
+import { KEPT } from "../../../src/public/own.ts";
 import { OFFLINE, wcagProblems } from "../../support/browser.ts";
 import { publicServer } from "../../support/public.ts";
 import { later } from "../../support/setup.ts";
@@ -130,15 +131,19 @@ describe("the server card", () => {
   });
 });
 
-/** All that public.json says to people in this language */
+/** None means the whole of Finland */
+const places: { fi: string }[] = about.places;
+/** All that the page says to people in this language that's only this project's */
 const said = (language: "en" | "fi"): string[] => [
   about.title[language],
   about.about[language],
   ...about.examples[language],
-  ...about.places.map((place) => place.fi),
+  ...places.map((place) => place.fi),
+  { en: "What's deleted can still be restored for up to 30 days by whoever runs this server, from Cloudflare's own backup.", fi: "Palvelimen ylläpitäjä voi palauttaa poistetut tiedot Cloudflaren omasta varmuuskopiosta vielä enintään 30 päivän ajan." }[language],
   ...about.sources.flatMap((source) => [source.name, source.covers[language], source.licence[language].replace(/ \(.*/, "")]),
   about.limits[language],
   ...about.cannot[language],
+  KEPT[language],
 ];
 /** A page's text as a person sees it, without its marks */
 const plain = (html: string) => html.replace(/<style>[\s\S]*?<\/style>|<[^>]+>/g, "").replaceAll("&#39;", "'").replaceAll("&#38;", "&").replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&#34;", '"');
@@ -170,6 +175,7 @@ describe("the page", () => {
       expect(text).toContain(`](${url})`);
     }
     expect(text).toMatch(/^# .+\n\n/);
+    expect(text).toContain(places.length ? { en: "\n## Towns\n\n", fi: "\n## Kaupungit\n\n" }[language] : { en: "\n## Area\n\nAll of Finland.\n", fi: "\n## Alue\n\nKoko Suomi.\n" }[language]);
     expect(text).not.toMatch(/<\w|undefined/);
     expect(plain(html)).not.toMatch(/\]\(|undefined/);
     // Nothing in it can run, be loaded or be sent
