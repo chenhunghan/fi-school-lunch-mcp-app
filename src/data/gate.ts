@@ -59,9 +59,14 @@ export type Alone = <T>(name: string, run: () => Promise<T>) => Promise<T>;
 export interface Question {
   /** Sent as JSON, in a POST */
   body?: unknown;
+  /** The school, when it's about only one: an error there says little about the others */
+  school?: string;
   /** Only an addition to a menu. When it fails, the menus can still be asked for */
   extra?: boolean;
 }
+
+/** What rests after a failure, by its id in the storage */
+type Asked = { id: string; name: string };
 
 export interface List<T> {
   at: number;
@@ -136,11 +141,13 @@ export class Gate {
   /** The same for a web page. */
   askPage = <T>(kitchen: Kitchen, url: string, understand: (html: string) => T): Promise<T> => this.about(kitchen, url, understand, {}, "text/html");
 
-  private async about<T>(kitchen: Kitchen, url: string, understand: (text: string) => T, { body, extra = false }: Question, accept?: string): Promise<T> {
+  private async about<T>(kitchen: Kitchen, url: string, understand: (text: string) => T, { body, school, extra = false }: Question, accept?: string): Promise<T> {
     const sent = body === undefined ? undefined : JSON.stringify(body);
     // Only this question rests when its failure says nothing about the others: another school's menu may be fine
     const question = { id: this.named("question", createHash("sha256").update(`${url} ${sent}`).digest("base64url")), name: kitchen.name };
-    const { body: text } = await this.answer(kitchen, question, extra, url, sent, accept);
+    // … or everything about this school, when there's no answer or an error. Otherwise one school's trouble in two weeks would look like two
+    const about = school === undefined || extra ? question : { id: this.named("school", school), name: kitchen.name };
+    const { body: text } = await this.answer(kitchen, question, about, extra, url, sent, accept);
     try {
       return understand(text);
     } catch {
@@ -150,31 +157,41 @@ export class Gate {
   }
 
   /** An answer of 200, or a Tell with the reason. */
-  private async answer(kitchen: Kitchen, question: { id: string; name: string }, extra: boolean, url: string, body?: string, accept?: string): Promise<Answer> {
+  private async answer(kitchen: Kitchen, question: Asked, about: Asked, extra: boolean, url: string, body?: string, accept?: string): Promise<Answer> {
     const { host } = kitchen;
-    for (const { id } of [host, kitchen, question]) {
+    for (const { id } of [host, kitchen, about, question]) {
       const away = this.kept.get<{ why: string }>(`away ${id}`);
       if (away) throw new Tell(away.why);
     }
     const count = () => this.kept.allow({ what: `asked ${host.id}`, most: host.most, ms: HOUR });
     const allowed = count();
     if (!allowed.ok) throw new Tell(`${host.name} has been asked ${host.most} times in the last hour, the most this server does. It can go on after ${this.after(allowed.waitMs)}.`);
+    const trouble = (what: string) => (extra ? this.failed(question, what) : this.trouble(kitchen, about, what));
     let answer: Answer;
     try {
       answer = await this.send(url, { ...LIMITS, again: () => count().ok }, body, accept);
     } catch (err) {
-      if (err instanceof NoAnswer) throw this.failed(extra ? question : kitchen, "didn't answer");
+      if (err instanceof NoAnswer) throw trouble("didn't answer");
       throw err;
     }
     // A no comes from the host, and is for everything on it
     const pause = pauseOf(answer, this.now());
     if (pause !== undefined) throw this.failed(host, "turned this server's request away", pause);
-    if (answer.status !== 200) throw this.failed(extra || answer.status < 500 ? question : kitchen, `answered with an error (${answer.status})`);
+    const error = `answered with an error (${answer.status})`;
+    if (answer.status >= 500) throw trouble(error);
+    if (answer.status !== 200) throw this.failed(question, error);
     return answer;
   }
 
+  /** One that fails can be the only one, and then the others mustn't wait for it. A second one is the whole kitchen's trouble, and it's left alone. */
+  private trouble(kitchen: Kitchen, about: Asked, what: string): Tell {
+    const name = `trouble ${kitchen.id}`;
+    const before = this.kept.get<string>(name);
+    this.kept.put(name, about.id, AWAY);
+    return this.failed(before === undefined || before === about.id ? about : kitchen, what);
+  }
   /** Remembers that it's in trouble, and says so. */
-  private failed({ id, name }: { id: string; name: string }, what: string, ms = AWAY): Tell {
+  private failed({ id, name }: Asked, what: string, ms = AWAY): Tell {
     const why = `${name} ${what}. It's asked again after ${this.after(ms)}.`;
     this.kept.put(`away ${id}`, { why }, ms);
     return new Tell(why);

@@ -167,7 +167,7 @@ class Aromi implements Source {
     const groups = await this.gate.keep(
       kitchen,
       this.gate.named("groups", school.id, start),
-      () => this.gate.ask(kitchen, this.url("fi", "GetRestaurantPublicDinerGroups", { id: guid, startDate: start, endDate: end }), (json) => Groups.parse(json)),
+      () => this.gate.ask(kitchen, this.url("fi", "GetRestaurantPublicDinerGroups", { id: guid, startDate: start, endDate: end }), (json) => Groups.parse(json), { school: school.id }),
       (all) => (all.length ? 3 : 1) * HOUR,
     );
     if (!groups.length) return { at: this.gate.now(), until: end, groups: [{ name: "", days: [] }], of: 1, undated: false, missing: [], language };
@@ -184,7 +184,7 @@ class Aromi implements Source {
           this.gate.named("menu", school.id, key, start, language),
           async () => {
             const at = this.gate.now();
-            return { at, ...(await this.gate.ask(kitchen, this.url(language, "Common/Restaurant/RestaurantMeals", { Id: guid, StartDate: start, EndDate: end }), daysOf, { body: { ...asked, SuitabilityDietIds: [] } })) };
+            return { at, ...(await this.gate.ask(kitchen, this.url(language, "Common/Restaurant/RestaurantMeals", { Id: guid, StartDate: start, EndDate: end }), daysOf, { body: { ...asked, SuitabilityDietIds: [] }, school: school.id })) };
           },
           ({ days, lost }) => (days.length && !lost && !days.some((d) => d.unread) ? 3 : 1) * HOUR,
         );

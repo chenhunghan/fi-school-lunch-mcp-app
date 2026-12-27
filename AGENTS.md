@@ -24,7 +24,7 @@ Shared by both versions:
 - `src/data/source.ts`: what every kitchen's reader is to the rest. `readers.ts`: all of them.
 - `src/data/aromi.ts`: Helsinki, Espoo and Vantaa, one reader and a table of three. `palmia.ts`, with `tags.ts` for its HTML. `mealdoo.ts`: Kauniainen. What was seen of them: `docs/sources.md`.
 - `src/data/elsewhere.ts`: schools whose kitchen isn't here. The only list kept by hand, and it can only say "not here".
-- `src/data/gate.ts`: the only way to a service: limits, pauses after a failure, what's kept and for how long. A no is for the whole host. Silence and 5xx for a list or menu are for one kitchen on it. Any other failure, and every one of an `extra` (codes, ingredients), is for that question only. `send.ts` sends.
+- `src/data/gate.ts`: the only way to a service: limits, pauses after a failure, what's kept and for how long. A no is for the whole host, at once. Silence and 5xx are for that list, or for everything about that school, and for the whole kitchen only when a second one fails within two minutes. Any other failure, and every one of an `extra` (codes, ingredients), is for that question only. `send.ts` sends.
 - `src/data/recipes.ts`: the four sites with recipes, each a `Cookbook`, and what's a heading, an ingredient or a step on their pages. `blocks.ts` reads a page and drops no text but captions and scripts. Lines that aren't understood stay where they are.
 - `src/recipes.ts`: which recipe fits a name, and what `lunch_recipe` says.
 - `src/schools.ts`: finding a school, with Finnish endings. `src/when.ts`: days and times in Finland. `src/text.ts`: others' texts made safe.

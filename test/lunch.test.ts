@@ -501,14 +501,44 @@ describe("a failure is never a day without lunch", () => {
     }
   });
 
-  test("an error for a menu is the whole kitchen's, so its other schools aren't asked for a while", async () => {
-    const { answers, hosts } = await program(THURSDAY);
-    await answers.schools({ city: "Vantaa" });
-    hosts.instead = () => ({ status: 503 });
-    await expect(answers.menu({ school: "vantaa:EsimAKO" })).rejects.toThrow(/503/);
-    const asked = hosts.heard.length;
-    await expect(answers.menu({ school: "vantaa:EsimKO" })).rejects.toThrow(/503/);
-    expect(hosts.heard).toHaveLength(asked);
+  test.each([
+    ["an error", { status: 503 }, /answered with an error \(503\)/],
+    ["silence", "hang up", /didn't answer/],
+  ] as const)("%s for one school is only that school's, and for a second one the whole kitchen's", async (_, wrong, why) => {
+    for (const [first, second, third] of [["vantaa:EsimAKO", "vantaa:EsimKO", "vantaa:ItaHakkilaKO"], [1, 2, 3].map((n) => `palmia:0000000${n}-0000-4000-8000-000000000000`)] as [string, string, string][]) {
+      const { answers, hosts, clock } = await program(THURSDAY);
+      const path = (id: string) => hosts.restaurants.vantaa.find((r) => `vantaa:${r.UniqueCode}` === id)?.Id ?? id.slice(7);
+      const broken = [path(first)];
+      hosts.instead = (h) => (broken.some((id) => h.path.includes(id)) ? wrong : undefined);
+      await expect(answers.menu({ school: first })).rejects.toThrow(why);
+      let asked = hosts.heard.length;
+      // It's left alone for a while, also for other days and dishes, or its trouble in two weeks would look like two
+      for (const when of ["next", "next_week"] as const) await expect(answers.menu({ school: first, when })).rejects.toThrow(why);
+      await expect(answers.dish({ school: first, dish: "Linssipata", day: "2027-02-08" }).then((text) => Promise.reject(new Error(first.startsWith("palmia") ? "didn't answer answered with an error (503)" : text)))).rejects.toThrow(why);
+      expect(hosts.heard).toHaveLength(asked);
+      expect(await answers.menu({ school: second })).toContain("Linssipata");
+
+      broken.push(path(third));
+      await expect(answers.menu({ school: third })).rejects.toThrow(why);
+      asked = hosts.heard.length;
+      // What's kept is still told, and nothing else is asked for
+      expect(await answers.menu({ school: second })).toContain("Linssipata");
+      await expect(answers.menu({ school: second, language: "sv", from: "2027-02-08" }).then((text) => Promise.reject(new Error(first.startsWith("palmia") ? "didn't answer answered with an error (503)" : text)))).rejects.toThrow(why);
+      expect(hosts.heard).toHaveLength(asked);
+      clock.at += 2 * 60_000;
+      broken.length = 0;
+      for (const school of [first, third]) expect(await answers.menu({ school })).toContain("Linssipata");
+    }
+  });
+
+  test("two schools' errors that are far apart are no trouble of the kitchen's", async () => {
+    const { answers, hosts, clock } = await program(THURSDAY);
+    hosts.instead = (h) => (hosts.restaurants.vantaa.slice(0, 2).some((r) => h.path.includes(r.Id)) ? { status: 500 } : undefined);
+    for (const school of ["vantaa:EsimAKO", "vantaa:EsimKO"]) {
+      await expect(answers.menu({ school })).rejects.toThrow(/500/);
+      clock.at += 2 * 60_000;
+    }
+    expect(await answers.menu({ school: "vantaa:ItaHakkilaKO" })).toContain("Linssipata");
   });
 
   test("Kauniainen: an answer that says it didn't succeed is a failure, not an empty menu", async () => {
