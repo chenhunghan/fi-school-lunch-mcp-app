@@ -1,0 +1,146 @@
+{
+  "$schema": "./public.schema.json",
+  "name": "io.github.chenhunghan/fi-school-lunch-mcp-app",
+  "title": {
+    "en": "School lunch in Finland (unofficial)",
+    "fi": "Kouluruoka Suomessa (epävirallinen)"
+  },
+  "description": {
+    "en": "School lunch menus in Helsinki, Espoo, Vantaa, Kauniainen and some other towns, and home recipes.",
+    "fi": "Koulujen ruokalistat Helsingissä, Espoossa, Vantaalla, Kauniaisissa ja muualla sekä reseptejä."
+  },
+  "about": {
+    "en": "Tells what schools serve for lunch, from the kitchens' own public menus: the dishes, what their diet codes mean in that city, and the ingredients where the kitchen gives them. It also finds home-size recipes of school food. No city, school or kitchen made, checked or approved it.",
+    "fi": "Kertoo, mitä koulussa on ruokana, keittiöiden omista julkisista ruokalistoista: ruoat, mitä niiden erityisruokavaliomerkinnät siinä kaupungissa tarkoittavat, ja ainesosat, jos keittiö kertoo ne. Etsii myös kotiin sopivia kouluruokareseptejä. Mikään kaupunki, koulu tai keittiö ei ole tehnyt, tarkistanut tai hyväksynyt tätä."
+  },
+  "examples": {
+    "en": [
+      "What's for lunch at school in Helsinki tomorrow?",
+      "What's on this week's school menu in Espoo, and is there a day with fish?",
+      "What's in Wednesday's school lunch in Vantaa?",
+      "My child liked the school's lentil soup. Is there a recipe for home?"
+    ],
+    "fi": [
+      "Mitä koulussa on ruokana huomenna Helsingissä?",
+      "Mitä tämän viikon ruokalistalla on Espoon koulussa, ja onko jonain päivänä kalaa?",
+      "Mitä keskiviikon kouluruoassa on Vantaalla?",
+      "Lapseni piti koulun linssikeitosta. Löytyykö siihen resepti kotiin?"
+    ]
+  },
+  "questions": {
+    "en": [
+      {
+        "q": "How can I see what's for lunch at school today?",
+        "a": "Ask an AI assistant that this server is connected to, and say which school. It reads the menu that the school's own kitchen publishes."
+      },
+      {
+        "q": "How far ahead are school menus published in Finland?",
+        "a": "The city kitchens of Helsinki, Espoo and Vantaa publish some weeks ahead. Palmia and Kauniainen publish this week and next week."
+      },
+      {
+        "q": "What do L, M, G and K mean on a school menu?",
+        "a": "Each names a diet that the kitchen marks the dish for, and the same letter can differ: K is egg-free in Helsinki and vegetarian in Espoo. So each answer explains the codes of its own menu, in the kitchen's words."
+      },
+      {
+        "q": "Does it know whether my child can eat a dish?",
+        "a": "No. Kitchens leave codes out, make mistakes and change recipes. For allergies, ask the school's kitchen."
+      }
+    ],
+    "fi": [
+      {
+        "q": "Mistä näen, mitä koulussa on tänään ruokana?",
+        "a": "Kysy tekoälyavustajalta, johon tämä palvelin on yhdistetty, ja kerro, mistä koulusta on kyse. Se lukee ruokalistan, jonka koulun oma keittiö julkaisee."
+      },
+      {
+        "q": "Kuinka pitkälle eteenpäin koulujen ruokalistat julkaistaan?",
+        "a": "Helsingin, Espoon ja Vantaan omat keittiöt julkaisevat ne joitakin viikkoja eteenpäin. Palmia ja Kauniainen julkaisevat tämän ja seuraavan viikon."
+      },
+      {
+        "q": "Mitä L, M, G ja K tarkoittavat koulun ruokalistassa?",
+        "a": "Jokainen niistä on ruokavalio, johon keittiö on merkinnyt ruoan sopivan, ja sama kirjain voi tarkoittaa eri asiaa: K on Helsingissä kananmunaton ja Espoossa kasvisruoka. Siksi jokainen vastaus selittää oman ruokalistansa merkinnät keittiön omin sanoin."
+      },
+      {
+        "q": "Tietääkö se, voiko lapseni syödä jotakin ruokaa?",
+        "a": "Ei. Keittiöiltä jää merkintöjä pois, ne tekevät virheitä ja vaihtavat reseptejä. Kysy allergioista koulun keittiöltä."
+      }
+    ]
+  },
+  "places": [
+    { "fi": "Helsinki", "sv": "Helsingfors" },
+    { "fi": "Espoo", "sv": "Esbo" },
+    { "fi": "Vantaa", "sv": "Vanda" },
+    { "fi": "Kauniainen", "sv": "Grankulla" },
+    { "fi": "Hämeenlinna", "sv": "Tavastehus" },
+    { "fi": "Järvenpää", "sv": "Träskända" },
+    { "fi": "Riihimäki" }
+  ],
+  "sources": [
+    {
+      "name": "Helsingin kaupunki",
+      "url": "https://aromi.hel.fi/AromieMenus/FI/Default/PALKE/_/Page/home",
+      "covers": { "en": "Menus of the schools where Helsinki's own kitchens cook", "fi": "Ruokalistat kouluissa, joissa Helsingin oma keittiö tekee ruoan" },
+      "licence": { "en": "No licence was found", "fi": "Lisenssiä ei löytynyt" }
+    },
+    {
+      "name": "Espoon kaupunki",
+      "url": "https://aromimenu.cgisaas.fi/EspooAromieMenus/FI/Default/ESPOO/_/Page/home",
+      "covers": { "en": "Menus of the schools where Espoo's own kitchens cook", "fi": "Ruokalistat kouluissa, joissa Espoon oma keittiö tekee ruoan" },
+      "licence": { "en": "No licence was found", "fi": "Lisenssiä ei löytynyt" }
+    },
+    {
+      "name": "Vantaan kaupunki",
+      "url": "https://aromimenu.cgisaas.fi/VantaaAromieMenus/FI/Default/Vantti/_/Page/home",
+      "covers": { "en": "Menus of the schools where Vantaa's own kitchens cook", "fi": "Ruokalistat kouluissa, joissa Vantaan oma keittiö tekee ruoan" },
+      "licence": { "en": "No licence was found", "fi": "Lisenssiä ei löytynyt" }
+    },
+    {
+      "name": "Palmia",
+      "url": "https://www.palmia.fi/",
+      "covers": { "en": "Menus of the schools where Palmia cooks, in Helsinki, Espoo, Vantaa, Hämeenlinna, Järvenpää and Riihimäki", "fi": "Ruokalistat kouluissa, joissa Palmia tekee ruoan: Helsinki, Espoo, Vantaa, Hämeenlinna, Järvenpää ja Riihimäki" },
+      "licence": { "en": "No licence was found", "fi": "Lisenssiä ei löytynyt" }
+    },
+    {
+      "name": "Kauniaisten kaupunki",
+      "url": "https://www.kauniainen.fi/",
+      "covers": { "en": "The one menu of all of Kauniainen's schools", "fi": "Kauniaisten koulujen yhteinen ruokalista" },
+      "licence": { "en": "No licence was found", "fi": "Lisenssiä ei löytynyt" }
+    },
+    {
+      "name": "Palvelukeskus Helsinki",
+      "url": "https://palvelukeskus.hel.fi/fi/ruokapalvelut/suosikkireseptit",
+      "covers": { "en": "Home-size recipes of school food", "fi": "Kotiin sopivat kouluruokareseptit" },
+      "licence": { "en": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)", "fi": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.fi)" }
+    }
+  ],
+  "limits": {
+    "en": "Free, without an account, and shared by everyone. One internet address gets up to 1,000 requests an hour, and all together 3,000. Each kitchen's service is asked only so often, so in a busy hour a menu that nobody has asked for yet may have to wait. Menus are up to 3 hours old.",
+    "fi": "Maksuton, ilman tunnuksia ja kaikille yhteinen. Yhdestä IP-osoitteesta voi tehdä enintään 1 000 pyyntöä tunnissa ja kaikki yhteensä 3 000. Kunkin keittiön palvelusta haetaan tietoja vain rajallisesti, joten vilkkaana hetkenä ruokalista, jota kukaan ei ole vielä kysynyt, voi joutua odottamaan. Ruokalistat ovat enintään 3 tuntia vanhoja."
+  },
+  "cannot": {
+    "en": [
+      "Say that a dish is safe or suitable: for allergies, ask the school's kitchen",
+      "Tell a holiday from a menu that isn't published yet",
+      "Give the menus of the Helsinki schools where Compass Group or Sodexo cooks: it links to their pages",
+      "Find menus of day care, or of schools in other towns",
+      "Remember your school: your assistant does that"
+    ],
+    "fi": [
+      "Kertoa, onko ruoka turvallista tai sopivaa: kysy allergioista koulun keittiöltä",
+      "Erottaa lomapäivää ruokalistasta, jota ei ole vielä julkaistu",
+      "Näyttää ruokalistoja niistä Helsingin kouluista, joissa ruoan tekee Compass Group tai Sodexo: niistä se antaa linkin",
+      "Etsiä päiväkotien tai muiden kaupunkien koulujen ruokalistoja",
+      "Muistaa kouluasi: sen tekee avustajasi"
+    ]
+  },
+  "search": {
+    "needs": [
+      ["school", "pupil", "koulu", "lukio", "oppilas", "oppilaa", "skola", "skollunch", "skolmat"],
+      ["lunch", "food", "meal", "menu", "dish", "recipe", "lounas", "lounaa", "ruoka", "ruoa", "ruua", "ruokalista", "syödä", "syövät", "resepti", "skollunch", "skolmat", "matsedel", "recept"]
+    ]
+  },
+  "check": {
+    "tool": "lunch_menu",
+    "arguments": { "school": "kauniainen:koulut" },
+    "expect": ["All the city's schools, Kauniainen.", "Kauniainen's kitchen, read"]
+  }
+}
