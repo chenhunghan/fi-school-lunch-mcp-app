@@ -3,6 +3,7 @@
  * alone after a failure, and what's kept of its answers. Everything it knows is in
  * the storage, so another process, or the server after a restart, knows it too.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import type { Kept } from "../kept.ts";
 import { Tell } from "../tell.ts";
@@ -52,6 +53,12 @@ export const HOST_IDS = Object.keys(HOSTS);
 
 /** A whole answer has to be there in this time, and isn't larger than this */
 const LIMITS = { ms: 20_000, bytes: 2_000_000 };
+/** A question that has taken so long, also waiting for its turn, asks for nothing more. Assistants give up after about a minute, and the last answer can take 20 seconds */
+export const PATIENCE = 25_000;
+
+const question = new AsyncLocalStorage<{ since?: number }>();
+/** All that `run` asks for is one question. It begins with the first of it */
+export const oneQuestion = <T>(run: () => T): T => question.run({}, run);
 
 /** Runs one at a time for each host: on a computer over all of its processes */
 export type Alone = <T>(name: string, run: () => Promise<T>) => Promise<T>;
@@ -61,14 +68,24 @@ export interface Question {
   body?: unknown;
   /** The school, when it's about only one: an error there says little about the others */
   school?: string;
-  /** What's asked for may be out of date, and that may be why it fails. So an error says nothing about the school or the kitchen */
+  /** What's asked for may be out of date, and that may be why there's an error. So an error says nothing about the school or the kitchen. Silence does, as always */
   doubt?: boolean;
   /** Only an addition to a menu. When it fails, the menus can still be asked for */
   extra?: boolean;
 }
 
-/** What rests after a failure, by its id in the storage */
-type Asked = { id: string; name: string };
+/** What rests after a failure of a question, by the ids in the storage */
+interface Rests {
+  question: string;
+  /** After an error */
+  error: string;
+  /** After silence */
+  silence: string[];
+  /** The kitchen, or all of its additions, when it's the second failure */
+  all: string;
+  /** An error is no sign of the kitchen's trouble */
+  apart: boolean;
+}
 
 export interface List<T> {
   at: number;
@@ -89,6 +106,12 @@ export class Gate {
   }
 
   now = (): number => this.kept.now();
+  /** How long the question that asks has taken. The first call begins the count, so it comes before any waiting */
+  private taken(): number {
+    const now = this.now();
+    const asking = question.getStore();
+    return asking ? now - (asking.since ??= now) : 0;
+  }
   named: Kept["named"] = (...parts) => this.kept.named(...parts);
 
   /**
@@ -104,6 +127,7 @@ export class Gate {
     };
     const had = kept();
     if (had !== undefined) return had;
+    this.taken();
     return this.alone(host.id, async () => {
       const meanwhile = kept();
       if (meanwhile !== undefined) return meanwhile;
@@ -121,6 +145,7 @@ export class Gate {
     };
     const { had, good } = fresh();
     if (good) return good;
+    this.taken();
     try {
       return await this.alone(host.id, async () => {
         const meanwhile = fresh().good;
@@ -151,60 +176,57 @@ export class Gate {
   private async about<T>(kitchen: Kitchen, url: string, understand: (text: string) => T, { body, school, doubt = false, extra = false }: Question, accept?: string): Promise<T> {
     const sent = body === undefined ? undefined : JSON.stringify(body);
     // Only this question rests when its failure says nothing about the others: another school's menu may be fine
-    const question = { id: this.named("question", createHash("sha256").update(`${url} ${sent}`).digest("base64url")), name: kitchen.name };
+    const question = this.named("question", createHash("sha256").update(`${url} ${sent}`).digest("base64url"));
     // … or everything about this school, when there's no answer or an error. Otherwise one school's trouble in two weeks would look like two
-    const about = school === undefined || extra ? question : { id: this.named(doubt ? "doubt" : "school", school), name: kitchen.name };
-    const { body: text } = await this.answer(kitchen, question, about, extra || doubt, url, sent, accept);
+    const about = (what: string) => (school === undefined || extra ? question : this.named(what, school));
+    const rests = { question, error: about(doubt ? "doubt" : "school"), silence: [about("doubt"), about("school")], all: extra ? `${kitchen.id} extras` : kitchen.id, apart: extra || doubt };
+    const { body: text } = await this.answer(kitchen, rests, url, sent, accept);
     try {
       return understand(text);
     } catch {
       // Whatever was thrown: its text could hold a part of the answer
-      throw this.failed(question, "answered in a form that this server doesn't know");
+      throw this.failed(kitchen, [question], "answered in a form that this server doesn't know");
     }
   }
 
   /** An answer of 200, or a Tell with the reason. */
-  private async answer(kitchen: Kitchen, question: Asked, about: Asked, apart: boolean, url: string, body?: string, accept?: string): Promise<Answer> {
+  private async answer(kitchen: Kitchen, { question, error, silence, all, apart }: Rests, url: string, body?: string, accept?: string): Promise<Answer> {
     const { host } = kitchen;
-    for (const { id } of [host, kitchen, about, question]) {
+    for (const id of [host.id, kitchen.id, all, error, question]) {
       const away = this.kept.get<{ why: string }>(`away ${id}`);
       if (away) throw new Tell(away.why);
     }
+    if (this.taken() >= PATIENCE) throw new Tell(`${host.name} wasn't asked, because the answers before took too long. Ask again in a minute.`);
     const count = () => this.kept.allow({ what: `asked ${host.id}`, most: host.most, ms: HOUR });
     const allowed = count();
     if (!allowed.ok) throw new Tell(`${host.name} has been asked ${host.most} times in the last hour, the most this server does. It can go on after ${this.after(allowed.waitMs)}.`);
-    const trouble = (what: string) => {
-      // On its own too: after a doubt the school is asked about again at once
-      this.failed(question, what);
-      return apart ? this.failed(about, what) : this.trouble(kitchen, about, what);
-    };
     let answer: Answer;
     try {
       answer = await this.send(url, { ...LIMITS, again: () => count().ok }, body, accept);
     } catch (err) {
-      if (err instanceof NoAnswer) throw trouble("didn't answer");
-      throw err;
+      if (!(err instanceof NoAnswer)) throw err;
+      // Everybody in the queue has waited for it, so nothing excuses it: the next ones would wait as long
+      throw this.failed(kitchen, [question, ...silence, ...this.trouble(all)], "didn't answer");
     }
     // A no comes from the host, and is for everything on it
     const pause = pauseOf(answer, this.now());
-    if (pause !== undefined) throw this.failed(host, "turned this server's request away", pause);
-    const error = `answered with an error (${answer.status})`;
-    if (answer.status >= 500) throw trouble(error);
-    if (answer.status !== 200) throw this.failed(question, error);
-    return answer;
+    if (pause !== undefined) throw this.failed(host, [host.id], "turned this server's request away", pause);
+    if (answer.status === 200) return answer;
+    const why = `answered with an error (${answer.status})`;
+    if (answer.status < 500) throw this.failed(kitchen, [question], why);
+    throw this.failed(kitchen, [question, error, ...(apart ? [] : this.trouble(all))], why);
   }
 
   /** One that fails can be the only one, and then the others mustn't wait for it. A second one is the whole kitchen's trouble, and it's left alone. It's never the same one again: that rests for as long. */
-  private trouble(kitchen: Kitchen, about: Asked, what: string): Tell {
-    const name = `trouble ${kitchen.id}`;
-    const second = this.kept.get(name) !== undefined;
-    this.kept.put(name, 1, AWAY);
-    return this.failed(second ? kitchen : about, what);
+  private trouble(all: string): string[] {
+    const second = this.kept.get(`trouble ${all}`) !== undefined;
+    this.kept.put(`trouble ${all}`, 1, AWAY);
+    return second ? [all] : [];
   }
-  /** Remembers that it's in trouble, and says so. */
-  private failed({ id, name }: Asked, what: string, ms = AWAY): Tell {
+  /** Lets all of these rest, and says who's in trouble. */
+  private failed({ name }: { name: string }, rest: string[], what: string, ms = AWAY): Tell {
     const why = `${name} ${what}. It's asked again after ${this.after(ms)}.`;
-    this.kept.put(`away ${id}`, { why }, ms);
+    for (const id of new Set(rest)) this.kept.put(`away ${id}`, { why }, ms);
     return new Tell(why);
   }
   /** Up to a day: then a clock is enough. The minute after, so that it's true from its start on */

@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { type Alone, PATIENCE } from "../data/gate.ts";
 import { type Database, Kept } from "../kept.ts";
 import { Tell } from "../tell.ts";
 
@@ -56,6 +57,9 @@ export async function locked<T>(file: string, run: () => Promise<T>, waitMs = 60
     db.close();
   }
 }
+
+/** One at a time for each host, over all processes that use this folder */
+export const aloneIn = (folder: string): Alone => (host, run) => locked(join(folder, lockOf(host)), run, PATIENCE);
 
 class Damaged extends Tell {}
 /** The file isn't a database any more */

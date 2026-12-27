@@ -29,7 +29,7 @@ What was seen of each on 25 December 2026, with an honest `User-Agent`, without 
 - A school's groups are kept for up to a week, and read again on a weekday of the school's own. They're also read again, when they're over 3 hours old, before a weekday that somebody asks about is called empty for one of them, and after an error for one of them. So a group that's gone, or has another id in a new term, costs one more request, and the answer is right. Two changes can't be seen that way, for a week at most:
   - **A new group beside the old ones.** A parent whose child is in it sees the other groups' menu, without a word about another group, and no group's name when there was only one before.
   - **A group that the school no longer has, and whose menu the service still gives.** A parent sees that menu. It isn't known whether the service does that.
-- Not known: what the service answers for a group that's gone, nothing or an error. Both are handled.
+- Not known: what the service answers for a group that's gone, nothing or an error. Both are handled. Silence isn't: that school's menu would then be missing until its weekday.
 - A group's name can be wrong for the school, so it's only said when a school has several.
 - Helsinki calls both lunches "Lounas".
 

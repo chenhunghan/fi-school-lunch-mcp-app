@@ -1,10 +1,11 @@
 /** What the tools say, over imitated kitchens and a clock that the test moves. */
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { describe, expect, test } from "vitest";
 import { CGI, HELSINKI, type Heard, MEALDOO, PALMIA } from "./emulator/hosts.ts";
 import { cooked, FOODS, palmiaPage } from "./emulator/kitchens.ts";
 import { Gate, HOSTS } from "../src/data/gate.ts";
 import { NoAnswer, pauseOf, read, send } from "../src/data/send.ts";
-import { cutToSize } from "../src/server.ts";
+import { createServer, cutToSize } from "../src/server.ts";
 import { MOST_CHARACTERS } from "../src/text.ts";
 import type { Day } from "../src/when.ts";
 import { Answers } from "../src/answers.ts";
@@ -634,7 +635,7 @@ describe("a school's groups, which hardly change", () => {
     await expect(at.answers.menu({ school: SCHOOL, when: "next_week" })).rejects.toThrow(/answered with an error \(500\)/);
   });
 
-  test.each([["an error", { status: 500 }], ["another error", { status: 400 }], ["silence", "hang up"]] as const)("are asked for again at once after %s for the old ones, which says nothing about the school or the kitchen", async (_, wrong) => {
+  test.each([["an error", { status: 500 }], ["another error", { status: 400 }]] as const)("are asked for again at once after %s for the old ones, which says nothing about the school or the kitchen", async (_, wrong) => {
     const at = await program(THURSDAY);
     const schools = [SCHOOL, "vantaa:EsimAKO", "vantaa:ItaHakkilaKO"];
     for (const school of schools) await at.answers.menu({ school });
@@ -645,6 +646,34 @@ describe("a school's groups, which hardly change", () => {
     at.hosts.heard = [];
     for (const school of schools) expect(await at.answers.menu({ school })).toMatch(/^[^N][\s\S]*Linssipata/);
     expect(at.hosts.asked).toEqual(schools.flatMap(() => ["vantaa menus", "vantaa groups", "vantaa menus"]));
+  });
+
+  // Each silence is 20 seconds for everybody in the queue, whatever it was asked with
+  test("don't excuse silence: two schools' closes the kitchen, and the others don't wait for their own", async () => {
+    const at = await program(THURSDAY);
+    const schools = [SCHOOL, "vantaa:EsimAKO", "vantaa:ItaHakkilaKO", "vantaa:MalliL"];
+    for (const school of schools) await at.answers.menu({ school });
+    at.hosts.instead = () => ((at.clock.at += 20_000), "hang up" as const);
+    at.clock.at += LATER;
+    at.hosts.heard = [];
+    const start = at.clock.at;
+    const said = await Promise.all(schools.map((school) => at.answers.menu({ school }).catch((err: Error) => err.message)));
+    for (const text of said) expect(text).toMatch(/^Vantaa's menu service didn't answer\./);
+    expect(at.hosts.asked).toEqual(["vantaa menus", "vantaa menus"]);
+    expect(at.clock.at - start).toBe(40_000);
+  });
+
+  test("aren't asked for either when the school's menu met silence, and are the school's trouble alone", async () => {
+    const at = await program(THURSDAY);
+    for (const school of [SCHOOL, "vantaa:EsimAKO"]) await at.answers.menu({ school });
+    const { Id } = at.hosts.restaurants.vantaa.find((r) => r.UniqueCode === "EsimKO")!;
+    at.hosts.instead = (h) => (h.path.includes(Id) ? "hang up" : undefined);
+    at.clock.at += LATER;
+    at.hosts.heard = [];
+    for (const when of ["next", "next_week"] as const) await expect(at.answers.menu({ school: SCHOOL, when })).rejects.toThrow(/didn't answer/);
+    await expect(at.answers.menu({ school: SCHOOL, from: "2027-02-08" })).rejects.toThrow(/didn't answer/);
+    expect(at.hosts.asked).toEqual(["vantaa menus"]);
+    expect(await at.answers.menu({ school: "vantaa:EsimAKO" })).toContain("Linssipata");
   });
 
   test("that fail with the old ones, and can't be read again either, are this school's trouble, and nothing is asked for twice", async () => {
@@ -746,6 +775,22 @@ describe("a failure is never a day without lunch", () => {
       await expect(legends.answers.dish({ school: "vantaa:EsimKO", dish: "Linssipata" })).rejects.toThrow(/Vantaa's menu service/);
       expect(await legends.answers.menu({ school: "vantaa:ItaHakkilaKO" })).toContain("Linssipata");
     }
+  });
+
+  test("two silences about codes and ingredients let those rest, for every school, and the menus go on", async () => {
+    const { answers, hosts, clock } = await program(THURSDAY);
+    const schools = ["vantaa:EsimAKO", "vantaa:EsimKO", "vantaa:MalliL", "vantaa:ItaHakkilaKO"];
+    for (const place of hosts.restaurants.vantaa) place.groups = [`Own ${place.UniqueCode}`];
+    hosts.instead = (h) => (/DinerGroups/.test(h.path) ? changed(hosts, h, (groups) => void (groups[0].DietGroupId = groups[0].Name)) : /Legends|Nutrients/.test(h.path) ? "hang up" : undefined);
+    for (const school of schools) expect(await answers.menu({ school })).toMatch(/^[^N][\s\S]*Linssipata[\s\S]*What the codes mean couldn't be looked up: Vantaa's menu service didn't answer\./);
+    for (const school of schools) await expect(answers.dish({ school, dish: "Linssipata" })).rejects.toThrow(/didn't answer/);
+    const extras = () => hosts.asked.filter((what) => /codes|ingredients/.test(what)).length;
+    expect(extras()).toBe(2);
+    // Espoo has its own, and Vantaa's are asked for again later
+    hosts.instead = () => undefined;
+    expect(await answers.menu({ school: "espoo:Mallikoulujalukio" })).toContain("In Espoo's menus a code");
+    clock.at += 2 * 60_000;
+    expect(await answers.dish({ school: schools[0]!, dish: "Linssipata" })).toContain("Ingredients, as the kitchen gives them");
   });
 
   test.each([
@@ -860,6 +905,56 @@ describe("a failure is never a day without lunch", () => {
     const { answers, hosts } = await program(THURSDAY);
     hosts.instead = (h) => (h.path.startsWith("/Espoo") ? { status: 500 } : undefined);
     expect(await answers.schools({ name: "Ylästö" })).toMatch(/^NOT ALL: Espoo's menu service answered with an error \(500\)[\s\S]*2 schools match/);
+  });
+});
+
+// An assistant gives up after about a minute
+describe("a question that takes long", () => {
+  /** Through the server, as an assistant asks. Each answer of a service takes `ms` */
+  const slow = async (ms: number) => {
+    const at = await program(THURSDAY);
+    at.hosts.instead = () => void (at.clock.at += ms);
+    const handler = createMcpHandler(() => createServer(at.answers, at.recipes));
+    return {
+      ...at,
+      ask: async (name: string, args: object): Promise<string> => {
+        const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: `lunch_${name}`, arguments: args } });
+        const text = await (await handler.fetch(new Request("https://lunch.example/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body }))).text();
+        return (JSON.parse(text.replace(/^[^{]*/, "")) as { result: { content: { text: string }[] } }).result.content[0]!.text;
+      },
+    };
+  };
+
+  test("tells what it has read by then, names the rest, and the next one goes on from there", async () => {
+    const { ask, hosts } = await slow(10_000);
+    const school = "espoo:Mallikoulujalukio";
+    const text = await ask("menu", { school });
+    expect(text).toMatch(/^NOT ALL: The menu for Lukio is missing: Espoo's and Vantaa's menu service wasn't asked, because the answers before took too long\. Ask again in a minute\.\n[\s\S]*Kalapata/);
+    expect(hosts.asked).toEqual(["espoo list", "espoo groups", "espoo menus"]);
+    hosts.heard = [];
+    expect(await ask("menu", { school })).toMatch(/^[^N][\s\S]*The same for Ylakoulu and Lukio\.[\s\S]*In Espoo's menus a code/);
+    expect(hosts.asked).toEqual(["espoo menus", "espoo codes"]);
+  });
+
+  test.each([
+    ["schools", {}],
+    ["menu", { school: "Mallikoulu" }],
+    ["dish", { school: "vantaa:EsimKO", dish: "Linssipata" }],
+    ["recipe", { dish: "Myllykeitto" }],
+  ] as const)("lunch_%s: no service is asked any more after 25 seconds", async (tool, args) => {
+    const { ask, hosts, clock } = await slow(12_600);
+    const start = clock.at;
+    await ask(tool, args);
+    expect(hosts.heard.length).toBeGreaterThan(1);
+    expect(clock.at - start).toBeLessThanOrEqual(45_000);
+  });
+
+  test("one that has waited too long for its turn doesn't ask, and says so", async () => {
+    const { ask, hosts } = await slow(9_000);
+    const schools = ["vantaa:EsimAKO", "vantaa:EsimKO", "vantaa:MalliL", "vantaa:ItaHakkilaKO"];
+    const said = await Promise.all(schools.map((school) => ask("menu", { school })));
+    expect(said.at(-1)).toBe("Espoo's and Vantaa's menu service wasn't asked, because the answers before took too long. Ask again in a minute.");
+    expect(hosts.heard.length).toBeLessThanOrEqual(5);
   });
 });
 

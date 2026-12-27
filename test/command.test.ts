@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
-import { HOST_IDS } from "../src/data/gate.ts";
-import { clear, FILE, locked, lockOf, openKept } from "../src/local/files.ts";
+import { describe, expect, test, vi } from "vitest";
+import { HOST_IDS, PATIENCE } from "../src/data/gate.ts";
+import { aloneIn, clear, FILE, locked, lockOf, openKept } from "../src/local/files.ts";
 import { call, computer } from "./support/computer.ts";
 import { later, onDisk, program, temporaryFolder, until } from "./support/setup.ts";
 
@@ -103,6 +103,25 @@ describe("the command", () => {
       await Promise.all([asking, reset]);
       expect(kept.get("menus")).toBeUndefined();
     }
+  });
+
+  test("an assistant doesn't wait for another one's question for longer than for its own", async () => {
+    const alone = aloneIn(temporaryFolder());
+    let answer = (): void => undefined;
+    const asking = alone("cgi", () => new Promise<void>((done) => (answer = done)));
+    const start = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    later(() => vi.useRealTimers());
+    let said = "";
+    const second = alone("cgi", async () => "asked").catch((err: Error) => err.message).then((text) => (said = text));
+    vi.setSystemTime(start + PATIENCE - 1_000);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(said).toBe("");
+    vi.setSystemTime(start + PATIENCE + 1);
+    expect(await second).toMatch(/^Another assistant on this computer is still asking/);
+    answer();
+    await asking;
+    expect(await alone("cgi", async () => "asked")).toBe("asked");
   });
 
   test("an unknown word explains what there is, and touches nothing", async () => {
