@@ -13,7 +13,7 @@ import { send } from "../data/send.ts";
 import { Recipes } from "../recipes.ts";
 import { createServer } from "../server.ts";
 import { Tell } from "../tell.ts";
-import { clear, FILE, locked, lockOf, openFolder, openKept } from "./files.ts";
+import { aloneIn, clear, FILE, openFolder, openKept } from "./files.ts";
 
 const HELP = `${packageJson.name} ${packageJson.version}, not made by a city or a kitchen
 
@@ -28,7 +28,7 @@ function runServer(): void {
   for (const way of ["log", "info", "debug", "warn", "error"] as const) console[way] = () => undefined;
   const folder = openFolder();
   const { kept } = openKept(join(folder, FILE));
-  const gate = new Gate(kept, send, (service, run) => locked(join(folder, lockOf(service)), run));
+  const gate = new Gate(kept, send, aloneIn(folder));
   const [answers, recipes] = [new Answers(sourcesOver(gate)), new Recipes(cookbooks(gate))];
   // The assistant has gone
   process.stdin.once("end", () => process.exit()).once("close", () => process.exit());

@@ -171,3 +171,36 @@ describe("schools that this server doesn't have", () => {
     expect(names([school("Hiidenkiven peruskoulu", { city: "Vantaa" })])).toContain("Hiidenkiven peruskoulu");
   });
 });
+
+describe("whatever somebody types", () => {
+  test("only the first words are looked at, and then only a whole name is sure, because the others could say that it's another", () => {
+    const name = "Ressun peruskoulun ja lukion lisätilat R23";
+    expect(sure(name)).toBe(name);
+    // As an assistant can copy it from a list
+    const long = `${name}, Helsinki, the city's kitchen`;
+    expect(found(long)).toEqual([name]);
+    expect(sure(long)).toBeUndefined();
+    expect(sure("Aurinkokivi, Vantaa")).toBe("Aurinkokiven koulu");
+    expect(sure("Aurinkokivi, Vantaa, koulu koulu koulu koulu koulu koulu, ei tämä vaan toinen")).toBeUndefined();
+    // Its whole name is another matter, however long
+    const nine = "Koulu yksi kaksi kolme neljä viisi kuusi seitsemän kahdeksan";
+    expect(look([school(nine), school(`${nine} yhdeksän`)], nine).sure).toBeUndefined();
+    expect(look([school(nine), school("Koulu yksi")], nine).sure?.name).toBe(nine);
+    // Each of the first eight counts
+    expect(found("Tapiolan koulu ja lukio koulu koulu koulu olematon")).toEqual([]);
+  });
+
+  test("a search takes a moment, in lists of real size", () => {
+    const stems = ["Kannelmäen", "Pukinmäenkaaren", "Laajalahden", "Oulunkylän", "Kuitinmäen", "Malminkartanon", "Hiidenkiven"];
+    // New ones each time, as they come out of the storage
+    const list = () => Array.from({ length: 400 }, (_, i) => school(`${"BDFGHJKLMNPRST"[i % 14]}${stems[i % 7]!.toLowerCase()} ala-asteen koulu ${i}`, { street: `Keksittykatu ${i}, 00100 Helsinki` }));
+    const words = Array.from({ length: 30 }, (_, i) => String.fromCharCode(97 + (i % 26), 97 + ((i * 7) % 26), 97 + ((i * 11) % 26))).join(" ");
+    for (const run of [(all: School[]) => look(all, words), (all: School[]) => stillElsewhere(all)]) {
+      const lists = Array.from({ length: 40 }, list);
+      const before = process.cpuUsage();
+      for (const all of lists) run(all);
+      // Much more than it takes, and much less than with every word, and every ending found anew
+      expect(process.cpuUsage(before).user / 1000).toBeLessThan(1_000);
+    }
+  });
+});

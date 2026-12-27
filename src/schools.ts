@@ -53,8 +53,20 @@ const CHANGES: [from: RegExp, to: string][] = [
   [/(t)t([aeiouy])$/, "$1$2"],
 ];
 const changed = (word: string): string[] => CHANGES.filter(([from]) => from.test(word)).map(([from, to]) => word.replace(from, to));
-const stemsOf = (word: string): string[] => [word, ...(word.length > 4 ? [word.slice(0, -1)] : []), ...changed(word)];
-const endsOtherwise = (word: string, other: string): boolean => stemsOf(word).some((stem) => other.startsWith(stem) && other.length - stem.length <= 3);
+/** The schools' words come back with every search, and finding their endings is most of its work. Strangers' words are in it too, so it's emptied when full */
+const KNOWN = new Map<string, { stems: string[]; beginnings: string[] }>();
+const MOST_KNOWN = 5_000;
+function endingsOf(word: string): { stems: string[]; beginnings: string[] } {
+  let known = KNOWN.get(word);
+  if (!known) {
+    const others = changed(word);
+    known = { stems: [word, ...(word.length > 4 ? [word.slice(0, -1)] : []), ...others], beginnings: [word, ...others.filter((stem) => stem.length > 5)] };
+    if (KNOWN.size >= MOST_KNOWN) KNOWN.clear();
+    KNOWN.set(word, known);
+  }
+  return known;
+}
+const endsOtherwise = (word: string, other: string): boolean => endingsOf(word).stems.some((stem) => other.startsWith(stem) && other.length - stem.length <= 3);
 
 /** 3: the same word. 2: the same with another ending. 1.5: that, or a longer name. 1: only its beginning. 0: another word */
 function fits(typed: string, word: string): number {
@@ -64,13 +76,21 @@ function fits(typed: string, word: string): number {
   // "Kuitinmäen" for "Kuitinmäki". A longer name can also be another place: "Lammila" isn't Lammi
   if (word.length > 3 && endsOtherwise(word, typed)) return 1.5;
   // "Pukinmäki" in "Pukinmäenkaaren"
-  return [typed, ...changed(typed).filter((stem) => stem.length > 5)].some((stem) => word.startsWith(stem)) ? 1 : 0;
+  return endingsOf(typed).beginnings.some((stem) => word.startsWith(stem)) ? 1 : 0;
 }
 const best = (typed: string, words: string[]): number => Math.max(0, ...words.map((word) => fits(typed, word)));
-const allWords = (s: Named): string[] => [...[s.name, s.street, s.building, s.level, ...(s.also ?? [])].flatMap((text) => wordsOf(text ?? "")), ...cityWords(s.city)];
+const OWN = new WeakMap<Named, string[]>();
+function allWords(s: Named): string[] {
+  let words = OWN.get(s);
+  if (!words) OWN.set(s, (words = [...new Set([...[s.name, s.street, s.building, s.level, ...(s.also ?? [])].flatMap((text) => wordsOf(text ?? "")), ...cityWords(s.city)])]));
+  return words;
+}
 
-/** Whether all of these words are in the school's own, endings aside. */
-export const covers = (school: Named, text: string): boolean => wordsOf(text).every((word) => best(word, allWords(school)) > 0);
+/** Whether all of these words are in a school's own, endings aside. */
+export function covers(text: string): (school: Named) => boolean {
+  const words = wordsOf(text);
+  return (school) => words.every((word) => best(word, allWords(school)) > 0);
+}
 
 /** How well a dish's name fits what was typed: 0 when a word is missing. "Keitto" is in "kalakeittoa", which fits less than any beginning */
 export function closeness(typed: string, text: string): number {
@@ -85,34 +105,38 @@ function isWhole(school: Named, words: string[]): boolean {
   return [school.name, ...(school.also ?? [])].map(wordsOf).some((name) => name.every((word, i) => words[i] === word) && words.slice(name.length).every((word) => own.includes(word)));
 }
 
+/** Enough for any name with its street and city. Each word is compared with every word of every school */
+const MOST_WORDS = 8;
+
 /**
- * The best first. `sure` when it can only be that one: nothing else fits in any
+ * The best first, by the first eight words. `sure` when it can only be that one: nothing else fits in any
  * way, or it's one record's whole name and no other has all of its words, as
  * another building of the same school has. Asking once too often does no harm,
  * and another school's menu does.
  */
 export function look<T extends Named>(all: T[], typed: string): { found: T[]; sure?: T } {
-  const words = wordsOf(typed);
+  const everything = wordsOf(typed);
+  const words = everything.slice(0, MOST_WORDS);
   const naming = words.filter((word) => !KIND.has(word));
   const must = naming.length ? naming : words;
   if (!must.length) return { found: [] };
   const found = all
+    .filter((school) => must.every((word) => best(word, allWords(school)) > 0))
     .map((school) => {
       const own = allWords(school);
       const fits = words.map((word) => ({ filler: FILLER.has(word), must: must.includes(word), fit: best(word, own) }));
       return {
         school,
         fit: Math.min(...fits.filter((f) => f.must).map((f) => f.fit)),
-        whole: isWhole(school, words),
+        whole: isWhole(school, everything),
         // "Lukio" isn't a guess that may be passed over
         close: fits.every((f) => f.fit > 1 || (f.filler && !f.must)),
         longer: fits.some((f) => f.fit === 1.5),
         kinds: fits.filter((f) => !f.must && f.fit).length,
       };
     })
-    .filter((f) => f.fit > 0)
     .sort((a, b) => Number(!!a.school.old) - Number(!!b.school.old) || b.fit - a.fit || b.kinds - a.kinds || a.school.name.localeCompare(b.school.name, "fi"));
   const close = found.filter((f) => f.close);
-  const sure = close.length === 1 && !close[0]!.longer && (found.length === 1 || close[0]!.whole) ? close[0] : undefined;
+  const sure = close.length === 1 && !close[0]!.longer && ((found.length === 1 && everything.length <= MOST_WORDS) || close[0]!.whole) ? close[0] : undefined;
   return { found: found.map((f) => f.school), ...(sure && { sure: sure.school }) };
 }

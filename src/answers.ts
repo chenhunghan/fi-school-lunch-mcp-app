@@ -1,10 +1,11 @@
 /** What the tools say. What's missing comes first, and what a missing code means comes last, so neither is lost when an answer is cut. */
 import { type Elsewhere, READ_ON, stillElsewhere } from "./data/elsewhere.ts";
 import type { DayMenu, Dish, Group, Language, Meal, Menu, School, Source } from "./data/source.ts";
+import { type SayWhen, TIMES } from "./say.ts";
 import { closeness, isCity, look } from "./schools.ts";
 import { Tell } from "./tell.ts";
 import { cut, MOST_CHARACTERS, own, tidy } from "./text.ts";
-import { type Asked, type AskedDays, clock, dateOf, type Day, type Days, daysAsked, eachDay, isWeekend, mondayOf, sayDay, sayDays, sayLongDay, withYear, addDays } from "./when.ts";
+import { type Asked, type AskedDays, dateOf, type Day, type Days, daysAsked, eachDay, isWeekend, mondayOf, sayDay, sayDays, withYear, addDays } from "./when.ts";
 
 const MOST_SCHOOLS = 20;
 /** Each is a request, for one dish's ingredients in one meal */
@@ -39,6 +40,7 @@ const dayOf = (group: Group, day: Day): DayMenu | undefined => group.days.find((
 const mealsOn = (group: Group, day: Day): Meal[] => dayOf(group, day)?.meals ?? [];
 /** Told once: the same dishes, whose codes mean the same */
 const alike = (a: Group, b: Group, days: Day[]): boolean => same(a.codes, b.codes) && days.every((day) => same(mealsOn(a, day), mealsOn(b, day)) && dayOf(a, day)?.unread === dayOf(b, day)?.unread);
+const BEFORE = ", which this school had before";
 const isOne = (days: Day[]): string => (days.length === 1 ? "is" : "are");
 
 /** Helsinki calls both lunches "Lounas", one of them with a full stop */
@@ -77,10 +79,12 @@ function meanings(source: Source, codes: Group["codes"], dishes: Dish[]): string
 export class Answers {
   private sources: Source[];
   private now: () => number;
+  private say: SayWhen;
 
-  constructor(sources: Source[], now: () => number = Date.now) {
+  constructor(sources: Source[], now: () => number = Date.now, say = TIMES) {
     this.sources = sources;
     this.now = now;
+    this.say = say;
   }
   private today = (): Day => dateOf(this.now());
 
@@ -202,24 +206,32 @@ export class Answers {
 
     const say = (list: Day[], rest: Day[]): string => {
       const left = rest.filter((day) => !isWeekend(day) || known.includes(day));
-      const eaten = menu.groups.map((group) => ({ group, dishes: list.flatMap((day) => mealsOn(group, day)).flatMap((m) => m.dishes) }));
+      const groups = menu.groups.filter((g) => !g.before || list.some((day) => dayOf(g, day)));
+      // An earlier group's lunch may not be served any more, so what the ones of now have on these days is told too
+      const earlier = groups.some((g) => g.before);
+      const who = (names: string[], { before }: Group) => (names.some(Boolean) ? `${names.join(" and ")}${before ? BEFORE : earlier ? ", which this school has now" : ""}` : "the school as it is now");
+      const eaten = groups.map((group) => ({ group, dishes: list.flatMap((day) => mealsOn(group, day)).flatMap((m) => m.dishes) }));
       const kinds: { names: string[]; group: Group }[] = [];
-      for (const group of menu.groups) {
+      for (const group of groups) {
         const one = kinds.find((k) => alike(k.group, group, list));
         if (one) one.names.push(group.name);
         else kinds.push({ names: [group.name], group });
       }
-      const alone = kinds.length === 1 && menu.groups.length === menu.of;
+      const alone = kinds.length === 1 && groups.length === menu.of;
       return lines(
         notAll([...(left.length ? [`This menu is too long for one answer: ${sayDays(left)} ${isOne(left)} not shown.${list.length ? " Ask for them on their own." : ""}`] : []), ...lists, ...this.unread(menu, list)]),
-        [`${nameOf(school)}.`, alone && menu.groups.length > 1 && eaten.some((e) => e.dishes.length) && `The same for ${menu.groups.map((g) => g.name).join(" and ")}.`, days.moved && "It's the weekend, so this is the coming week.", menu.language !== wanted && "This kitchen has no names in English, so they're in Finnish."].filter(Boolean).join(" "),
+        [`${nameOf(school)}.`, alone && groups.length > 1 && eaten.some((e) => e.dishes.length) && `The same for ${groups.map((g) => g.name).join(" and ")}.`, days.moved && "It's the weekend, so this is the coming week.", menu.language !== wanted && "This kitchen has no names in English, so they're in Finnish."].filter(Boolean).join(" "),
         ...outside,
         before.length > 0 && this.without(menu, before),
-        ...kinds.flatMap(({ names, group }) => [...(alone ? [] : ["", `For ${names.join(" and ")}:`]), ...this.days(menu, group, list, known)]),
+        ...kinds.flatMap(({ names, group }) => {
+          // The next lunch of the ones of now is their own
+          const days = this.days(earlier ? { ...menu, groups: menu.groups.filter((g) => !g.before) } : menu, group, list, known);
+          return [...(alone || !days.length ? [] : ["", `For ${who(names, group)}:`]), ...days];
+        }),
         "",
         explain(source, eaten),
         UNMARKED,
-        this.from(source, menu.at, wanted),
+        this.from(source, menu, menu.at, wanted),
       );
     };
     // Whole days only: a dish without its day would look like another day's
@@ -261,7 +273,8 @@ export class Answers {
   private days(menu: Menu, group: Group, list: Day[], known: Day[]): string[] {
     const cooked = list.filter((day) => mealsOn(group, day).length);
     const unread = list.filter((day) => dayOf(group, day)?.unread);
-    const without = list.filter((day) => !dayOf(group, day));
+    // Of an earlier group there are only the days that no other one has
+    const without = group.before ? [] : list.filter((day) => !dayOf(group, day));
     const free = without.filter((day) => !isWeekend(day));
     const next = cooked.length ? undefined : known.find((day) => day > list.at(-1)! && menu.groups.some((g) => mealsOn(g, day).length));
     const more = next ? ` The next one is ${sayDay(next)}.` : "";
@@ -272,9 +285,9 @@ export class Answers {
     ];
   }
 
-  private from(source: Source, at: number, language: Language): string {
-    const read = `${clock(at)}${dateOf(at) === this.today() ? "" : ` on ${sayLongDay(dateOf(at))}`}`;
-    return `${source.made}, read ${read}${source.page ? `: ${source.page(language)}` : ""}. Menus can change.`;
+  private from(source: Source, { groupsAt }: Menu, at: number, language: Language): string {
+    const now = this.now();
+    return lines(`${source.made}, ${this.say.menu(at, now)}${source.page ? `: ${source.page(language)}` : ""}. Menus can change.`, groupsAt !== undefined && this.say.groups(groupsAt, now));
   }
 
   // One dish
@@ -300,7 +313,9 @@ export class Answers {
     // The name itself, or else all that begin with it, or else all that have it somewhere
     const right = [3, 1, 0.5].map((least) => every.filter((e) => e.fit >= least)).find((some) => some.length) ?? [];
     const missing = [...lists, ...this.unread(menu, [day])];
-    if (!right.length) return lines(notAll(missing), `No dish matches ${own(tidy(named), 60, true)} on ${sayDay(day)}. That day has: ${names.join(", ")}.`);
+    // On one day they're all earlier groups, or none is
+    const earlier = cooking.filter(({ group }) => group.before).map(({ group }) => group.name);
+    if (!right.length) return lines(notAll(missing), `No dish matches ${own(tidy(named), 60, true)} on ${sayDay(day)}. That day has${earlier.length ? `, for ${earlier.join(" and ")}${BEFORE}` : ""}: ${names.join(", ")}.`);
 
     const meals = [...new Set(right.map((e) => e.meal))];
     if (meals.length > MOST_MEALS) missing.push(`It's in ${meals.length} meals, and only ${MOST_MEALS} were looked at.`);
@@ -312,7 +327,7 @@ export class Answers {
       at = Math.min(at, read);
       for (const { n, called, group } of mine) {
         const dish = dishes[n]!;
-        const place = menu.groups.length > 1 ? `${called} (${group.name})` : called;
+        const place = menu.groups.length > 1 ? `${called} (${group.name}${group.before ? BEFORE : ""})` : called;
         const before = told.find((t) => same(t.dish, dish) && same(t.group.codes, group.codes));
         if (!before) told.push({ dish, group, called: [place] });
         else if (!before.called.includes(place)) before.called.push(place);
@@ -348,7 +363,7 @@ export class Answers {
         explain(source, here.map(({ group, dish }) => ({ group, dishes: [dish] }))),
         UNSURE,
         UNMARKED,
-        this.from(source, at, wanted),
+        this.from(source, menu, at, wanted),
       );
     };
     const fits = MOST_INGREDIENTS.map((most) => say(most, told.length)).find((text) => text.length <= MOST_CHARACTERS);

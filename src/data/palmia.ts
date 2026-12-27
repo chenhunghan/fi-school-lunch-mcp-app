@@ -184,7 +184,7 @@ class Palmia implements Source {
         ...(await this.gate.ask(KITCHEN, `${URL}/restaurant/${encodeURIComponent(school.id.slice("palmia:".length))}`, (json) => {
           const { modified, menu_html: html } = One.parse(json)[0]!;
           return { modified: modified.slice(0, 10), ...readPage(html) };
-        })),
+        }, { school: school.id })),
       }),
       (p) => (p.languages.fi.days.length ? 3 : 1) * HOUR,
     );

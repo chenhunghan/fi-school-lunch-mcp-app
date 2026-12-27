@@ -50,6 +50,8 @@ export interface Group {
   days: DayMenu[];
   /** What the codes mean for this group, or why that isn't known. Undefined when its codes are whole words */
   codes?: { means: Meanings } | { why: string };
+  /** The school had it before, and only it has something for these days */
+  before?: boolean;
 }
 export type Meanings = [code: string, meaning: string][];
 export interface Menu {
@@ -62,6 +64,8 @@ export interface Menu {
   of: number;
   /** Some days couldn't be read, and it isn't known which: then no day can be called unpublished */
   undated: boolean;
+  /** When it was read which groups the school has, unless `missing` says it */
+  groupsAt?: number;
   /** What isn't in it, each a sentence for the person */
   missing: string[];
   /** The one that the names are in, which can be another than the one asked for */
