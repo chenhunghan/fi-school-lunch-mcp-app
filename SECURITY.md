@@ -36,7 +36,8 @@ It only reads, and only when an assistant asks, which can be in a routine. One r
 | What | Until |
 | --- | --- |
 | Menus and ingredients | 3 hours, or an hour when nothing was published |
-| Which groups Helsinki's, Espoo's and Vantaa's kitchens cook for at a school, and what the codes mean | A day |
+| Which groups Helsinki's, Espoo's and Vantaa's kitchens cook for at a school | A week |
+| What their codes mean | A day |
 | The lists of schools. They're public, and the same whoever asks | 14 days. They're read again after a day |
 | The lists of recipes and, for Helsinki, the recipes in it | 60 days. They're read again after 7 |
 | A recipe that was opened | 60 days. It's read again after 30 |

@@ -61,6 +61,8 @@ export interface Question {
   body?: unknown;
   /** The school, when it's about only one: an error there says little about the others */
   school?: string;
+  /** What's asked for may be out of date, and that may be why it fails. So an error says nothing about the school or the kitchen */
+  doubt?: boolean;
   /** Only an addition to a menu. When it fails, the menus can still be asked for */
   extra?: boolean;
 }
@@ -91,23 +93,25 @@ export class Gate {
 
   /**
    * What's kept under a name, or what `load` brings, kept for as long as `ms` says.
+   * One that isn't `good` is read again, and stays until that has worked.
    * Whoever asks for the same meanwhile waits for it. `load` can't use this for the
    * same host: it would wait for itself.
    */
-  async keep<T>({ host }: Kitchen, name: string, load: () => Promise<T>, ms: (value: T) => number): Promise<T> {
-    const had = this.kept.get<T>(name);
+  async keep<T>({ host }: Kitchen, name: string, load: () => Promise<T>, ms: (value: T) => number, good: (value: T) => boolean = () => true): Promise<T> {
+    const kept = () => {
+      const had = this.kept.get<T>(name);
+      return had !== undefined && good(had) ? had : undefined;
+    };
+    const had = kept();
     if (had !== undefined) return had;
     return this.alone(host.id, async () => {
-      const meanwhile = this.kept.get<T>(name);
+      const meanwhile = kept();
       if (meanwhile !== undefined) return meanwhile;
       const value = await load();
       this.write(name, value, ms(value));
       return value;
     });
   }
-
-  /** Asked for anew next time */
-  forget = (name: string): boolean => this.kept.remove(name);
 
   /** What hardly changes: a day old at most, or what `times` says. When it can't be read again, the last one with the reason. */
   async list<T>({ host }: Kitchen, name: string, load: () => Promise<T>, times = SCHOOLS): Promise<Listed<T>> {
@@ -144,13 +148,13 @@ export class Gate {
   /** The same for a web page. */
   askPage = <T>(kitchen: Kitchen, url: string, understand: (html: string) => T): Promise<T> => this.about(kitchen, url, understand, {}, "text/html");
 
-  private async about<T>(kitchen: Kitchen, url: string, understand: (text: string) => T, { body, school, extra = false }: Question, accept?: string): Promise<T> {
+  private async about<T>(kitchen: Kitchen, url: string, understand: (text: string) => T, { body, school, doubt = false, extra = false }: Question, accept?: string): Promise<T> {
     const sent = body === undefined ? undefined : JSON.stringify(body);
     // Only this question rests when its failure says nothing about the others: another school's menu may be fine
     const question = { id: this.named("question", createHash("sha256").update(`${url} ${sent}`).digest("base64url")), name: kitchen.name };
     // … or everything about this school, when there's no answer or an error. Otherwise one school's trouble in two weeks would look like two
-    const about = school === undefined || extra ? question : { id: this.named("school", school), name: kitchen.name };
-    const { body: text } = await this.answer(kitchen, question, about, extra, url, sent, accept);
+    const about = school === undefined || extra ? question : { id: this.named(doubt ? "doubt" : "school", school), name: kitchen.name };
+    const { body: text } = await this.answer(kitchen, question, about, extra || doubt, url, sent, accept);
     try {
       return understand(text);
     } catch {
@@ -160,7 +164,7 @@ export class Gate {
   }
 
   /** An answer of 200, or a Tell with the reason. */
-  private async answer(kitchen: Kitchen, question: Asked, about: Asked, extra: boolean, url: string, body?: string, accept?: string): Promise<Answer> {
+  private async answer(kitchen: Kitchen, question: Asked, about: Asked, apart: boolean, url: string, body?: string, accept?: string): Promise<Answer> {
     const { host } = kitchen;
     for (const { id } of [host, kitchen, about, question]) {
       const away = this.kept.get<{ why: string }>(`away ${id}`);
@@ -169,7 +173,11 @@ export class Gate {
     const count = () => this.kept.allow({ what: `asked ${host.id}`, most: host.most, ms: HOUR });
     const allowed = count();
     if (!allowed.ok) throw new Tell(`${host.name} has been asked ${host.most} times in the last hour, the most this server does. It can go on after ${this.after(allowed.waitMs)}.`);
-    const trouble = (what: string) => (extra ? this.failed(question, what) : this.trouble(kitchen, about, what));
+    const trouble = (what: string) => {
+      // On its own too: after a doubt the school is asked about again at once
+      this.failed(question, what);
+      return apart ? this.failed(about, what) : this.trouble(kitchen, about, what);
+    };
     let answer: Answer;
     try {
       answer = await this.send(url, { ...LIMITS, again: () => count().ok }, body, accept);

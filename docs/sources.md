@@ -26,6 +26,10 @@ What was seen of each on 25 December 2026, with an honest `User-Agent`, without 
 - Codes can be left out: some sides are marked for less than what's in them suggests.
 - Espoo sends a picture with each label, three quarters of the answer. It isn't kept.
 - Not seen, but handled: no groups at all (then nothing is published), and groups with one name or with different `DietGroupId`s.
+- A school's groups are kept for up to a week, and read again on a weekday of the school's own. They're also read again, when they're over 3 hours old, before a weekday that somebody asks about is called empty for one of them, and after an error for one of them. So a group that's gone, or has another id in a new term, costs one more request, and the answer is right. Two changes can't be seen that way, for a week at most:
+  - **A new group beside the old ones.** A parent whose child is in it sees the other groups' menu, without a word about another group, and no group's name when there was only one before.
+  - **A group that the school no longer has, and whose menu the service still gives.** A parent sees that menu. It isn't known whether the service does that.
+- Not known: what the service answers for a group that's gone, nothing or an error. Both are handled.
 - A group's name can be wrong for the school, so it's only said when a school has several.
 - Helsinki calls both lunches "Lounas".
 
@@ -76,12 +80,12 @@ Four sites with home-size recipes, all plain web pages without a schema.org `Rec
 
 The limits in `src/data/gate.ts` were set for one family. The public server (`src/public`) has the same ones for everybody, because what one person asked for is there for the next one for 3 hours. This is an estimate, with the schools as counted on 25 December 2026. Nothing of it has been measured at the real services.
 
-A school's menu is one request every 3 hours at most. At Aromi its groups are one more, once a day. The lists of schools and what the codes mean add a few a day.
+A school's menu is one request every 3 hours at most. At Aromi its groups are one more, once a week. The lists of schools and what the codes mean add a few a day.
 
 | Service | Schools | If all of them are asked about in all hours | Limit an hour | So many new schools fit into an hour |
 | --- | --- | --- | --- | --- |
-| Helsinki | 119 | 45 an hour | 60 | 30, or 60 whose groups are known |
-| Espoo and Vantaa | 76 + 66 | 53 an hour | 60 | the same |
+| Helsinki | 119 | 41 an hour | 60 | 30, or 60 whose groups are known |
+| Espoo and Vantaa | 76 + 66 | 49 an hour | 60 | the same |
 | Palmia | about 98 | 33 an hour | 40 | 40 |
 | Kauniainen | one menu | 1 an hour | 30 | all |
 | Palvelukeskus Helsinki | one page | 1 a week | 10 | all |
@@ -91,8 +95,10 @@ A school's menu is one request every 3 hours at most. At Aromi its groups are on
 
   | | All 40 in Helsinki | In all towns |
   | --- | --- | --- |
-  | The first time in a day | 14 get their menu, 29 an hour later, all after two | 37, and all an hour later |
-  | Later on that day, when the groups are known | 30 | all |
+  | The very first time | 14 get their menu, 29 an hour later, all after two | 37, and all an hour later |
+  | Later on that day | 30 | all |
+  | At the same time every day after that | 22 to 25, and all an hour later | all |
 
-- The groups are kept for exactly a day, so a routine at the same time every day finds them gone, and that's the first line again.
-- The limits stay as they are until one is seen to be full. The next step then is to keep menus for 6 hours in the public server. After that, to keep the groups until the week ends: they're read again anyway when a menu is empty or fails. Only then a higher limit for Espoo and Vantaa, whose service answers for two cities: 90 an hour, which is one request in 40 seconds.
+- In holidays, and for days that aren't published yet, each menu costs two requests again: the groups are read before a day is called empty.
+- The groups have a weekday for each school, by its id, so about a fifth is read on each. A week from when they were read, a little shorter or longer by school, was simulated and ends badly: whatever ends at the weekend is read when people ask again, and stays there. After some weeks half of the schools or more are read in one hour of Sunday evening or Monday morning, and with their own weekdays 22 in 100.
+- The limits stay as they are until one is seen to be full. The next step then is to keep menus for 6 hours in the public server. Only then a higher limit for Espoo and Vantaa, whose service answers for two cities: 90 an hour, which is one request in 40 seconds.

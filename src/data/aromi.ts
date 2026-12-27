@@ -1,8 +1,9 @@
 /** Aromi, the program behind the menu pages of Helsinki's, Espoo's and Vantaa's own kitchens. What was seen of it: docs/sources.md. */
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { cut, tidy } from "../text.ts";
 import { Tell } from "../tell.ts";
-import { addDays, dateOf, type Day, type Days, isDay, mondayOf, sayDay } from "../when.ts";
+import { addDays, dateOf, type Day, type Days, eachDay, isDay, isWeekend, mondayOf, sayDay, weekday } from "../when.ts";
 import { type Gate, HOSTS, HOUR, type Kitchen } from "./gate.ts";
 import type { DayMenu, Dish, Group, Language, Meal, Meanings, Menu, School, Schools, Source } from "./source.ts";
 
@@ -23,6 +24,15 @@ const CITIES: City[] = [
 const DAYS = 28;
 const MOST_GROUPS = 4;
 const FRESH = 3 * HOUR;
+/**
+ * A school's groups are read again on a weekday of its own, so a week later at the
+ * latest. A week from when they were read would put more and more schools on
+ * Monday, because nobody asks at the weekend.
+ */
+function groupsFrom(school: string, today: Day): Day {
+  const own = createHash("sha256").update(school).digest()[0]! % 5;
+  return addDays(today, -((weekday(today) - own + 7) % 7));
+}
 const text = z.string().transform(tidy).pipe(z.string().min(1));
 
 const PageInfo = z.object({
@@ -165,24 +175,29 @@ class Aromi implements Source {
   }
 
   async menu(school: School, { from, to }: Days, language: Language): Promise<Menu> {
-    const monday = mondayOf(dateOf(this.gate.now()));
+    const today = dateOf(this.gate.now());
+    const monday = mondayOf(today);
     const start = from >= monday && to < addDays(monday, DAYS) ? monday : mondayOf(from);
-    const name = this.gate.named("school-groups", school.id, start);
-    const read = async (groups: Promise<Diners>) => this.read(school, await groups, start, language);
-    const groups = this.groups(school, name, start);
-    if ((await groups).at > this.gate.now() - FRESH) return read(groups);
-    // Nothing, or an error, can also mean that the school is in other groups by now
-    const menu = await read(groups).catch((err: unknown) => {
+    const name = this.gate.named("school-groups", school.id, groupsFrom(school.id, today), ...(start === monday ? [] : [start]));
+    const read = async (good?: (groups: Diners) => boolean) => this.read(school, await this.groups(school, name, start, good), start, language);
+    const menu = await read().catch((err: unknown) => {
       if (err instanceof Tell) return undefined;
       throw err;
     });
-    const some = menu?.groups.some((g) => g.days.length) ? menu : undefined;
-    if (some && some.groups.length === Math.min(some.of, MOST_GROUPS)) return some;
-    this.gate.forget(name);
-    return some ?? read(this.groups(school, name, start));
+    const days = eachDay({ from, to }).filter((day) => day >= today && !isWeekend(day));
+    const whole = menu?.groups.length === Math.min(menu?.of ?? 0, MOST_GROUPS);
+    if (menu && whole && menu.groups.every((g) => g.days.length && days.every((day) => g.days.some((d) => d.day === day)))) return menu;
+    // A day without lunch, or an error, can also mean that the school is in other groups by now
+    try {
+      return await read(({ at }) => this.fresh(at));
+    } catch (err) {
+      if (!(err instanceof Tell) || !menu?.groups.some((g) => g.days.length)) throw err;
+      return whole ? { ...menu, undated: true, missing: [...menu.missing, err.message] } : menu;
+    }
   }
 
-  private groups = (school: School, name: string, start: Day): Promise<Diners> =>
+  private fresh = (at: number): boolean => at > this.gate.now() - FRESH;
+  private groups = (school: School, name: string, start: Day, good?: (groups: Diners) => boolean): Promise<Diners> =>
     this.gate.keep(
       this.city.kitchen,
       name,
@@ -190,12 +205,14 @@ class Aromi implements Source {
         at: this.gate.now(),
         all: await this.gate.ask(this.city.kitchen, this.url("fi", "GetRestaurantPublicDinerGroups", { id: (school as Place).guid, startDate: start, endDate: addDays(start, DAYS - 1) }), (json) => Groups.parse(json), { school: school.id }),
       }),
-      ({ all }) => (all.length ? 24 : 1) * HOUR,
+      ({ all }) => (all.length ? 7 * 24 : 1) * HOUR,
+      good,
     );
 
   private async read(school: School, { at: asOf, all: groups }: Diners, start: Day, language: Language): Promise<Menu> {
     const { kitchen } = this.city;
     const { guid } = school as Place;
+    const doubt = !this.fresh(asOf);
     const end = addDays(start, DAYS - 1);
     if (!groups.length) return { at: asOf, until: end, groups: [{ name: "", days: [] }], of: 1, undated: false, missing: [], language };
     const missing: string[] = [];
@@ -211,7 +228,7 @@ class Aromi implements Source {
           this.gate.named("menu", school.id, key, start, language),
           async () => {
             const at = this.gate.now();
-            return { at, ...(await this.gate.ask(kitchen, this.url(language, "Common/Restaurant/RestaurantMeals", { Id: guid, StartDate: start, EndDate: end }), daysOf, { body: { ...asked, SuitabilityDietIds: [] }, school: school.id })) };
+            return { at, ...(await this.gate.ask(kitchen, this.url(language, "Common/Restaurant/RestaurantMeals", { Id: guid, StartDate: start, EndDate: end }), daysOf, { body: { ...asked, SuitabilityDietIds: [] }, school: school.id, doubt })) };
           },
           ({ days, lost }) => (days.length && !lost && !days.some((d) => d.unread) ? FRESH : HOUR),
         );

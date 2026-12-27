@@ -60,7 +60,7 @@ test("neither asks nor names the sites whose recipes aren't under an open licenc
 });
 
 test("the dearest question that there can be stays well under the 50 requests that Cloudflare allows for it", async () => {
-  const at = await program("2027-01-11T08:00:00+02:00");
+  const at = await program("2027-01-12T08:00:00+02:00");
   const school = "helsinki:Esim001";
   await at.answers.schools({});
   // More groups than are looked at, each with codes of its own, and the dish is in every meal of each
@@ -70,7 +70,7 @@ test("the dearest question that there can be stays well under the 50 requests th
   at.hosts.cooked = (day, where, group) => (group.startsWith("spring") ? cooked(day, where, group)?.map(() => [FOODS.lentil]) : undefined);
   at.clock.at += 60 * 60_000;
   await at.answers.menu({ school });
-  // The next day every list is read again, nothing is on the menus of the groups that were kept, and so they're read again too
+  // The next day, which isn't the one on which this school's groups are read anyway, every list is read again, nothing is on the menus of the groups that were kept, and so they're read again too
   term = "spring";
   at.clock.at += 23.5 * 60 * 60_000;
   at.hosts.heard.length = 0;
