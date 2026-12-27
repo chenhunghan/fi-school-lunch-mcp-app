@@ -11,7 +11,7 @@
   },
   "about": {
     "en": "Tells what schools serve for lunch, from the kitchens' own public menus: the dishes, what their diet codes mean in that city, and the ingredients where the kitchen gives them. It also finds home-size recipes of school food. No city, school or kitchen made, checked or approved it.",
-    "fi": "Kertoo, mitä koulussa on ruokana, keittiöiden omista julkisista ruokalistoista: ruoat, mitä niiden erityisruokavaliomerkinnät siinä kaupungissa tarkoittavat, ja ainesosat, jos keittiö kertoo ne. Etsii myös kotiin sopivia kouluruokareseptejä. Mikään kaupunki, koulu tai keittiö ei ole tehnyt, tarkistanut tai hyväksynyt tätä."
+    "fi": "Kertoo keittiöiden omien julkisten ruokalistojen perusteella, mitä koulussa on ruokana: ruoat, niiden erityisruokavaliomerkintöjen merkityksen kyseisessä kaupungissa ja ainesosat, jos keittiö ilmoittaa ne. Etsii myös kotiin sopivia kouluruokareseptejä. Mikään kaupunki, koulu tai keittiö ei ole tehnyt, tarkistanut tai hyväksynyt tätä."
   },
   "examples": {
     "en": [
@@ -22,7 +22,7 @@
     ],
     "fi": [
       "Mitä koulussa on ruokana huomenna Helsingissä?",
-      "Mitä tämän viikon ruokalistalla on Espoon koulussa, ja onko jonain päivänä kalaa?",
+      "Mitä tämän viikon ruokalistalla on espoolaisessa koulussa, ja onko jonain päivänä kalaa?",
       "Mitä keskiviikon kouluruoassa on Vantaalla?",
       "Lapseni piti koulun linssikeitosta. Löytyykö siihen resepti kotiin?"
     ]
@@ -52,15 +52,15 @@
         "a": "Kysy tekoälyavustajalta, johon tämä palvelin on yhdistetty, ja kerro, mistä koulusta on kyse. Se lukee ruokalistan, jonka koulun oma keittiö julkaisee."
       },
       {
-        "q": "Kuinka pitkälle eteenpäin koulujen ruokalistat julkaistaan?",
-        "a": "Helsingin, Espoon ja Vantaan omat keittiöt julkaisevat ne joitakin viikkoja eteenpäin. Palmia ja Kauniainen julkaisevat tämän ja seuraavan viikon."
+        "q": "Kuinka pitkälle etukäteen koulujen ruokalistat julkaistaan?",
+        "a": "Helsingin, Espoon ja Vantaan omat keittiöt julkaisevat ne muutaman viikon etukäteen. Palmia ja Kauniainen julkaisevat tämän ja seuraavan viikon."
       },
       {
-        "q": "Mitä L, M, G ja K tarkoittavat koulun ruokalistassa?",
+        "q": "Mitä L, M, G ja K tarkoittavat koulun ruokalistalla?",
         "a": "Jokainen niistä on ruokavalio, johon keittiö on merkinnyt ruoan sopivan, ja sama kirjain voi tarkoittaa eri asiaa: K on Helsingissä kananmunaton ja Espoossa kasvisruoka. Siksi jokainen vastaus selittää oman ruokalistansa merkinnät keittiön omin sanoin."
       },
       {
-        "q": "Tietääkö se, voiko lapseni syödä jotakin ruokaa?",
+        "q": "Tietääkö se, voiko lapseni syödä tiettyä ruokaa?",
         "a": "Ei. Keittiöiltä jää merkintöjä pois, ne tekevät virheitä ja vaihtavat reseptejä. Kysy allergioista koulun keittiöltä."
       }
     ]
@@ -78,25 +78,25 @@
     {
       "name": "Helsingin kaupunki",
       "url": "https://aromi.hel.fi/AromieMenus/FI/Default/PALKE/_/Page/home",
-      "covers": { "en": "Menus of the schools where Helsinki's own kitchens cook", "fi": "Ruokalistat kouluissa, joissa Helsingin oma keittiö tekee ruoan" },
+      "covers": { "en": "Menus of the schools where Helsinki's own kitchens cook", "fi": "Niiden koulujen ruokalistat, joissa ruoan tekee Helsingin oma keittiö" },
       "licence": { "en": "No licence was found", "fi": "Lisenssiä ei löytynyt" }
     },
     {
       "name": "Espoon kaupunki",
       "url": "https://aromimenu.cgisaas.fi/EspooAromieMenus/FI/Default/ESPOO/_/Page/home",
-      "covers": { "en": "Menus of the schools where Espoo's own kitchens cook", "fi": "Ruokalistat kouluissa, joissa Espoon oma keittiö tekee ruoan" },
+      "covers": { "en": "Menus of the schools where Espoo's own kitchens cook", "fi": "Niiden koulujen ruokalistat, joissa ruoan tekee Espoon oma keittiö" },
       "licence": { "en": "No licence was found", "fi": "Lisenssiä ei löytynyt" }
     },
     {
       "name": "Vantaan kaupunki",
       "url": "https://aromimenu.cgisaas.fi/VantaaAromieMenus/FI/Default/Vantti/_/Page/home",
-      "covers": { "en": "Menus of the schools where Vantaa's own kitchens cook", "fi": "Ruokalistat kouluissa, joissa Vantaan oma keittiö tekee ruoan" },
+      "covers": { "en": "Menus of the schools where Vantaa's own kitchens cook", "fi": "Niiden koulujen ruokalistat, joissa ruoan tekee Vantaan oma keittiö" },
       "licence": { "en": "No licence was found", "fi": "Lisenssiä ei löytynyt" }
     },
     {
       "name": "Palmia",
       "url": "https://www.palmia.fi/",
-      "covers": { "en": "Menus of the schools where Palmia cooks, in Helsinki, Espoo, Vantaa, Hämeenlinna, Järvenpää and Riihimäki", "fi": "Ruokalistat kouluissa, joissa Palmia tekee ruoan: Helsinki, Espoo, Vantaa, Hämeenlinna, Järvenpää ja Riihimäki" },
+      "covers": { "en": "Menus of the schools where Palmia cooks, in Helsinki, Espoo, Vantaa, Hämeenlinna, Järvenpää and Riihimäki", "fi": "Niiden koulujen ruokalistat, joissa ruoan tekee Palmia: Helsinki, Espoo, Vantaa, Hämeenlinna, Järvenpää ja Riihimäki" },
       "licence": { "en": "No licence was found", "fi": "Lisenssiä ei löytynyt" }
     },
     {
@@ -127,7 +127,7 @@
     "fi": [
       "Kertoa, onko ruoka turvallista tai sopivaa: kysy allergioista koulun keittiöltä",
       "Erottaa lomapäivää ruokalistasta, jota ei ole vielä julkaistu",
-      "Näyttää ruokalistoja niistä Helsingin kouluista, joissa ruoan tekee Compass Group tai Sodexo: niistä se antaa linkin",
+      "Näyttää niiden Helsingin koulujen ruokalistoja, joissa ruoan tekee Compass Group tai Sodexo: niistä se antaa linkin",
       "Etsiä päiväkotien tai muiden kaupunkien koulujen ruokalistoja",
       "Muistaa kouluasi: sen tekee avustajasi"
     ]

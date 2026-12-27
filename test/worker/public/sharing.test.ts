@@ -1,8 +1,10 @@
 /** What one caller leaves of a source for the others. Names no source, tool or town, so it's the same in every project with a public server. */
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { type Alone, Gate, HOUR } from "../../../src/data/gate.ts";
 import type { Send } from "../../../src/data/send.ts";
 import { SOURCES } from "../../../src/public/own.ts";
+import { page } from "../../../src/public/pages.ts";
 import { askingFor, groupOf, SharedKept, turns, untilShare } from "../../../src/public/sharing.ts";
 import { memory } from "../../support/setup.ts";
 
@@ -10,6 +12,11 @@ const ONE = "192.0.2.1";
 /** Others, each in another of the 64 groups */
 const OTHERS = Array.from({ length: 250 }, (_, i) => `198.51.100.${i}`).filter((a, i, all) => groupOf(a) !== groupOf(ONE) && all.findIndex((b) => groupOf(b) === groupOf(a)) === i);
 const MINUTE = 60_000;
+/** What people are told about it */
+const told = async () => {
+  const said = (language: string) => page(new Request("https://some.example.com/", { headers: { Accept: "text/markdown", "Accept-Language": language } })).text();
+  return { en: await said("en"), fi: await said("fi"), security: readFileSync("SECURITY.md", "utf8") };
+};
 
 /** A gate over the same storage, whose clock the test moves. A new one is what's there after Cloudflare has ended the object */
 function sharing() {
@@ -167,11 +174,20 @@ test("when somebody asked is deleted within two hours, once anybody asks for som
   await at.ask(second, OTHERS[0]!);
   expect(at.written()).not.toContain(String(start));
   expect(at.written()).not.toContain(` by ${groupOf(ONE)}"`);
+  const { en, fi, security } = await told();
+  expect(en).toContain("A note counts for an hour, and is deleted within two, or later if nobody asks for anything new.");
+  expect(fi).toContain("Merkintä on voimassa tunnin, ja se poistetaan kahden tunnin kuluessa tai myöhemmin, jos kukaan ei kysy mitään uutta.");
+  expect(security).toContain("That counts for an hour, and is deleted within two, or later if nobody asks for anything new.");
 });
 
-test("an address is one of 64, and no more can be told from it", () => {
+test("an address is one of 64, and no more can be told from it, as the page says", async () => {
   const groups = new Set(Array.from({ length: 5_000 }, (_, i) => groupOf(`10.0.${i >> 8}.${i & 255}`)));
   expect([groups.size, Math.min(...groups), Math.max(...groups)]).toEqual([64, 0, 63]);
+  const { en, fi, security } = await told();
+  expect(en).toContain(`when one of ${groups.size} groups of addresses made it ask one.`);
+  expect(en).toContain(`which of the ${groups.size} groups`);
+  expect(fi).toContain(`milloin jokin ${groups.size} osoiteryhmästä on aiheuttanut`);
+  expect(security).toContain(`when one of ${groups.size} groups of addresses made it ask`);
 });
 
 describe("the queue for a source", () => {

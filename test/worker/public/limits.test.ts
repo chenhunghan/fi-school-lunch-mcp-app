@@ -1,6 +1,6 @@
 /** How much one address and everybody together may ask, and what's remembered of them. Names no source, tool or town, so it's the same in every project with a public server. */
 import { createHash } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,6 +10,7 @@ import about from "../../../public.json" with { type: "json" };
 import { callerOf } from "../../../src/public/caller.ts";
 import { LastHour, MOST_KB, REPOSITORY } from "../../../src/public/limits.ts";
 import { MOST } from "../../../src/public/own.ts";
+import { page } from "../../../src/public/pages.ts";
 import { HEADERS, publicServer } from "../../support/public.ts";
 import { onDisk, until } from "../../support/setup.ts";
 
@@ -108,7 +109,7 @@ describe("the last hour", () => {
     expect(hour.count("new", HOUR)).toBeUndefined();
   });
 
-  test("an address is forgotten after an hour, with the next request of anybody", () => {
+  test("an address is forgotten after an hour, with the next request of anybody, as the page says", async () => {
     const hour = new LastHour();
     hour.count(ONE, 0);
     hour.count(OTHER, HOUR - 1);
@@ -116,10 +117,11 @@ describe("the last hour", () => {
     hour.count(OTHER, HOUR);
     expect(JSON.stringify(hour)).not.toContain(ONE);
     expect(JSON.stringify(hour)).toContain(OTHER);
+    for (const [language, said] of [["en", "remembers internet addresses for up to an hour, only in memory"], ["fi", "muistaa IP-osoitteet enintään tunnin, vain keskusmuistissa"]] as const) expect(await page(new Request("https://some.example.com/", { headers: { "Accept-Language": language } })).text()).toContain(said);
   });
 
   test("public.json tells the numbers that hold, and a day of them fits into Cloudflare's free one", () => {
-    for (const [language, text] of Object.entries(about.limits)) for (const most of Object.values(MOST)) expect(text).toContain(most.toLocaleString(language));
+    for (const [language, text] of [...Object.entries(about.limits), ["en", readFileSync("SECURITY.md", "utf8")] as const]) for (const most of Object.values(MOST)) expect(text).toContain(most.toLocaleString(language));
     // With room for the pages, for refusals and for another server in the account
     expect(MOST.fromAll * 24).toBeLessThanOrEqual(75_000);
   });

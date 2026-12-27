@@ -56,22 +56,22 @@ const WORDS = {
     runs: "Who runs this server, and your rights",
     rights: "/privacy",
     own: "Your own copy",
-    copy: `Anyone can run this server for themselves, free and without these limits: [how to do it](${REPOSITORY}#readme).`,
+    copy: `Anyone can run their own copy of this server, for free, and share its limits with nobody: [how to do it](${REPOSITORY}#readme).`,
   },
   fi: {
-    add: "Lisää tämä osoite tekoälyavustajaasi liittimeksi (MCP-palvelimeksi). Tunnusta tai salasanaa ei tarvita.",
+    add: "Lisää tämä osoite tekoälyavustajaasi MCP-palvelimeksi (englanniksi custom connector). Tunnusta tai salasanaa ei tarvita.",
     ask: "Kysy sitten esimerkiksi",
     towns: "Kaupungit",
     cannot: "Se ei osaa",
     sources: "Mistä tiedot tulevat",
-    limits: "Rajat",
+    limits: "Rajoitukset",
     privacy: "Yksityisyys",
     noted:
-      "Tämä palvelin ei pidä lokia eikä kirjoita muistiin, kuka kysyy. Pyyntöjen laskemista varten se muistaa IP-osoitteet enintään tunnin, vain keskusmuistissa. Jotta lähteitä riittää kaikille, se merkitsee muistiin, milloin jokin 64 osoiteryhmästä on aiheuttanut haun lähteestä. Merkintä vaikuttaa tunnin, ja se poistetaan kahden tunnin kuluessa tai myöhemmin, jos kukaan ei kysy mitään uutta. Lähteiden vastaukset säilytetään jonkin aikaa seuraavaa kysyjää varten. Ajoista voi siis päätellä, mitä ryhmää varten jotakin haettiin, mutta ei sitä, kuka kysyi. Lähteet näkevät, mitä haetaan, mutta eivät sitä, kuka kysyy. Avustajasi tekijä näkee kysymyksesi ja vastaukset.",
+      "Tämä palvelin ei pidä lokia eikä kirjoita muistiin, kuka kysyy. Pyyntöjen laskemista varten se muistaa IP-osoitteet enintään tunnin, vain keskusmuistissa. Jotta hakuja riittää kaikille, se merkitsee muistiin, milloin jokin 64 osoiteryhmästä on aiheuttanut haun lähteestä. Merkintä on voimassa tunnin, ja se poistetaan kahden tunnin kuluessa tai myöhemmin, jos kukaan ei kysy mitään uutta. Lähteiden vastaukset säilytetään jonkin aikaa seuraavaa kysyjää varten. Ajoista voi siis päätellä, mitä ryhmää varten jotakin haettiin, mutta ei sitä, kuka kysyi. Lähteet näkevät, mitä haetaan, mutta eivät sitä, kuka kysyy. Avustajasi tekijä näkee kysymyksesi ja vastaukset.",
     runs: "Kuka tätä palvelinta ylläpitää, ja mitkä ovat oikeutesi",
     rights: "/fi/privacy",
     own: "Oma kopio",
-    copy: `Kuka tahansa voi ajaa tätä palvelinta itse, maksutta ja ilman näitä rajoja: [ohje](${REPOSITORY}#readme).`,
+    copy: `Kuka tahansa voi ottaa maksutta käyttöön oman kopion tästä palvelimesta. Sen rajoituksia ei tarvitse jakaa muiden kanssa: [ohje](${REPOSITORY}#readme).`,
   },
 } satisfies Record<Language, Record<string, string>>;
 
