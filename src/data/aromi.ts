@@ -92,7 +92,7 @@ interface AromiDay extends DayMenu {
 interface AromiGroup extends Group {
   days: AromiDay[];
   asked: DinerGroup;
-  /** Which of the school's groups. Two can have one name */
+  /** Which group, for the names of what's kept. Two can have one name */
   key: string;
 }
 interface OneMenu {
@@ -216,21 +216,25 @@ class Aromi implements Source {
         failed = err;
         return undefined;
       });
-    const days = eachDay({ from, to }).filter((day) => day >= today && !isWeekend(day));
+    const asked = eachDay({ from, to }).filter((day) => !isWeekend(day));
+    const days = asked.filter((day) => day >= today);
     const has = (group: Group, day: Day): boolean => group.days.some((d) => d.day === day);
+    /** Whether the groups that the school had before may have a day that's missing here, also one that's over */
+    const lacks = (groups: Group[], { before }: Diners): boolean => before !== undefined && before.at > now - BEFORE && !asked.every((day) => groups.some((g) => has(g, day)));
 
     const known = await groups((at) => dateOf(at) >= groupsFrom(school.id, today));
     const menu = await read(known.value.all, known);
     const whole = menu?.groups.length === Math.min(known.value.all.length, MOST_GROUPS);
-    if (menu && whole && menu.groups.every((g) => g.days.length && days.every((day) => has(g, day)))) return menu;
+    const isDone = menu !== undefined && whole && menu.groups.every((g) => g.days.length && days.every((day) => has(g, day)));
+    if (isDone && !lacks(menu.groups, known.value)) return menu;
 
     // A day without lunch, or an error, can also mean that the school is in other groups by now
-    const again = await groups((at) => at > now - (known.value.all.length ? FRESH : HOUR));
+    const again = isDone ? known : await groups((at) => at > now - (known.value.all.length ? FRESH : HOUR));
     const second = again.at > known.at ? await read(again.value.all, again) : menu;
     const why = again.old ?? (second ? undefined : failed!.message);
     if (second && !why) {
       const { before } = again.value;
-      if (!before || before.at <= now - BEFORE || days.every((day) => second.groups.some((g) => has(g, day)))) return second;
+      if (!before || !lacks(second.groups, again.value)) return second;
       // In doubt, whenever they were read: the school doesn't have them any more
       const old = await read(before.all, { at: 0 });
       return old ? withBefore(second, old) : { ...second, undated: true, missing: [...second.missing, `The menu that this school had before is missing: ${failed!.message}`] };
@@ -254,9 +258,10 @@ class Aromi implements Source {
     const found: (AromiGroup & { at: number })[] = [];
     let failed: Tell | undefined;
     let undated = false;
-    for (const [i, asked] of groups.slice(0, MOST_GROUPS).entries()) {
+    for (const asked of groups.slice(0, MOST_GROUPS)) {
       const name = cut(tidy(asked.Name), 60);
-      const key = `${i} ${String(asked["DinerGroupId"] ?? "")}`;
+      // All of it: one that has changed can still have the id that it had
+      const key = createHash("sha256").update(JSON.stringify(asked)).digest("base64url");
       try {
         const one = await this.gate.keep<OneMenu>(
           kitchen,

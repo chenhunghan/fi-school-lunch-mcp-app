@@ -616,6 +616,36 @@ describe("a school's groups, which hardly change", () => {
     expect(at.hosts.asked).toEqual(["vantaa menus"]);
   });
 
+  test("a day that's over is looked for in the group that the school had then, without reading the groups again", async () => {
+    const at = await newTerm();
+    at.clock.at += 24 * HOUR;
+    expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-08", to: "2027-01-11" })).toContain("For Syksy, which this school had before:");
+    at.clock.at += LATER;
+    at.hosts.heard = [];
+    const text = await at.answers.menu({ school: SCHOOL, from: "2027-01-07" });
+    expect(text).toMatch(/For Syksy, which this school had before:\n\nThursday 7 January 2027\n[\s\S]*Linssipata/);
+    expect(at.hosts.asked).toEqual(["vantaa menus", "vantaa menus"]);
+  });
+
+  test.each(["the same", undefined])("a group that has changed under the same id has a menu and ingredients of its own (%s)", async (id) => {
+    const at = await program(THURSDAY);
+    const place = at.hosts.restaurants.vantaa.find((r) => r.UniqueCode === "EsimKO")!;
+    // The service itself tells them apart by more than that id
+    at.hosts.instead = (h) => {
+      if (/DinerGroups/.test(h.path)) return changed(at.hosts, h, (groups) => void (groups[0].DinerGroupId = id));
+      return h.body.includes('"Name"') ? at.hosts.usual({ ...h, body: JSON.stringify({ ...(JSON.parse(h.body) as object), DinerGroupId: "one" }) }) : undefined;
+    };
+    place.groups = ["Syksy"];
+    at.hosts.cooked = (day, _, group) => (day === "2027-01-07" ? [[group === "Syksy" ? FOODS.lentil : FOODS.fish]] : group === "Syksy" ? undefined : cooked(day));
+    expect(await at.answers.dish({ school: SCHOOL, dish: "Linssipata", day: "2027-01-07" })).toContain("Ingredients, as the kitchen gives them");
+    place.groups = ["Uusi"];
+    // Within the three hours for which a menu is kept, the groups are read again
+    at.clock.at += 2 * HOUR;
+    at.kept.removeAll("school-groups");
+    expect(await at.answers.menu({ school: SCHOOL, from: "2027-01-07" })).toMatch(/Kalapata/);
+    expect(await at.answers.dish({ school: SCHOOL, dish: "Kalapata", day: "2027-01-07" })).toContain("Ingredients, as the kitchen gives them");
+  });
+
   test("a group that the school had before is looked at for a week, and not for ever", async () => {
     const at = await newTerm();
     at.hosts.cooked = (day, _, group) => (day === (group === "Syksy" ? "2027-01-20" : "2027-01-19") ? undefined : cooked(day));
@@ -628,7 +658,9 @@ describe("a school's groups, which hardly change", () => {
     expect(await menu()).toContain("Syksy");
     at.clock.at += 2;
     at.hosts.heard = [];
-    expect(await menu()).toContain("No menu is published for Tue 19 January.");
+    const over = await menu();
+    expect(over).toContain("No menu is published for Tue 19 January.");
+    expect(over).not.toContain("Syksy");
     expect(at.hosts.heard.filter((h) => h.body.includes("Syksy"))).toEqual([]);
     // Nor is it kept, once the groups are read again
     at.clock.at += LATER;
