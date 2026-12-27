@@ -42,6 +42,16 @@ On Cloudflare, `src/worker`:
 - `wrangler.jsonc`: people's copies get resource ids written into it. Never rename a binding, the class or the objects "owner" and "keyring", and only add migrations.
 - `docs/update-fi-school-lunch-mcp-app.yml` is the update workflow for people's copies, which don't get `.github/`. The one in `.github/workflows` is the same file. A copy's workflow can't update itself, so its logic is in `scripts/merge-wrangler.mjs`.
 - No script named `build`: Cloudflare would run it before each deploy.
+- `durable.ts` and `address.ts`: the little that both Workers need.
+
+For everybody, `src/public`: a second Worker, without a sign-in and with the same tools. Nobody's own copy has or needs it.
+
+- It's a Worker, a class and an object of its own (`wrangler.public.jsonc`, with how to deploy it), and never a setting of a person's own server: one mistake would open that. `test/worker/public/apart.test.ts` keeps them apart. The domain and the list that it's in stay out of this repository.
+- `public.json` (and `public.schema.json`) says what it is, in English and Finnish. The page, the server card and whoever lists the server take their texts from there.
+- `own.ts` has all that's only this project's: the limits' numbers, the sources, and whose recipes are given to everyone. That's only a source under an open licence. The other files, and their tests but `lunch.test.ts`, name no source, tool or town, so that another project can take them unchanged. Keep it so.
+- `limits.ts`: requests of an hour, by address and together, only in memory. `sharing.ts`: one caller gets half of a source's hour. That's in the storage, because Cloudflare ends an idle object after some seconds, but by one of 64 groups. Never write an address to the storage, also not hashed, nor a row for a request: the free plan counts them.
+- `caller.ts` alone decides who's counted.
+- How much a busy day asks of the kitchens: `docs/sources.md`.
 
 ## Adding a kitchen
 
@@ -49,10 +59,11 @@ On Cloudflare, `src/worker`:
 2. Imitate it in `test/emulator`, with invented dishes in the shape that was seen, and write the test first.
 3. `src/data/<name>.ts`: a class that is a `Source`. Ask through `gate.ask`, keep through `gate.keep`. An answer that it can't use throws inside `gate.ask`'s reader, dishes that can't be read are counted in `lost`, a day that can't is `unread`, and when its date isn't known, `undated`.
 4. One line in `readers.ts`, and its host in `HOSTS` in `gate.ts`, so that a reset waits for it.
+5. A line in `sources` in `public.json`. A new site with recipes stays out of the public server unless its licence is open.
 
 ## Work
 
-- `npm run check`, `npm run lint`, `npm test`, `npm run build:local`, `npm run build:check` (the Worker's bundle and its size). `npx playwright install chromium` once.
+- `npm run check`, `npm run lint`, `npm test`, `npm run build:local`, `npm run build:check` (both Workers' bundles and their size). `npx playwright install chromium` once.
 - `PAGES_OUT=file` saves the pages that the tests see.
 - Four tools. Whatever a tool says must be the same in both versions: `test/worker/assistants.test.ts` asks both.
 - Answers are short: a day about 900 characters, a week under 3,000, a recipe and the list of their titles about 3,000, never over 8,000. What's missing comes first, what a missing code means last, and both stay when an answer is shortened. A menu is shortened by whole days, which are named.
@@ -62,4 +73,4 @@ On Cloudflare, `src/worker`:
 - A pressed button says that its answer is on its way (`BUSY_SCRIPT` in `src/worker/html.ts`, on every page with a form). Every form must work without the script.
 - Exact versions in package.json, the newest MCP SDK, few packages.
 - `server.json` is the entry in the official MCP registry. The job `registry` in the release workflow sends it at each release (GitHub's sign-in, no token). It leads only to the README, and an entry can't be erased.
-- Comments only for a why that isn't obvious. Conventional commits: release-please makes the releases from them.
+- Comments only for a why that isn't obvious. Conventional commits: release-please makes the releases from them. What changes nothing in people's own copies is `chore(public)`, `refactor`, `test` or `docs`, which make no release.

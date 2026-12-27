@@ -71,3 +71,21 @@ Four sites with home-size recipes, all plain web pages without a schema.org `Rec
 - **Sodexo**, for Konepajan lukio and parts of Stadin AO: not looked at.
 
 `src/data/elsewhere.ts` has their names and links. An entry isn't shown any more once a kitchen's own list has the same school and building.
+
+## What a busy day asks
+
+The limits in `src/data/gate.ts` were set for one family. The public server (`src/public`) has the same ones for everybody, because what one person asked for is there for the next one for 3 hours. This is an estimate, with the schools as counted on 25 December 2026. Nothing of it has been measured.
+
+A school that nobody has asked about lately costs two requests at Aromi (its groups and its menu) and one at the others. The lists of schools and what the codes mean add a few a day.
+
+| Service | Schools | If all of them are asked about every 3 hours | Limit an hour | So many new schools fit into an hour |
+| --- | --- | --- | --- | --- |
+| Helsinki | 119 | 79 an hour | 60 | 30 |
+| Espoo and Vantaa | 76 + 66 | 95 an hour | 60 | 30 |
+| Palmia | about 98 | 33 an hour | 40 | 40 |
+| Kauniainen | one menu | 1 an hour | 30 | all |
+| Palvelukeskus Helsinki | one page | 1 a week | 10 | all |
+
+- All schools in all hours is more than will ever be asked. The evening before a school day is the likely peak, and there 30 new schools an hour can be too few for Helsinki, and for Espoo and Vantaa. Then the answer says when to ask again.
+- One caller gets half: 15 new schools an hour at Aromi. Some assistants' companies send everybody's requests from few addresses, so they meet this first.
+- The limits stay as they are until one is seen to be full. Then, in this order: keep a school's groups for a day, which halves what Aromi is asked. Keep menus for 6 hours in the public server. Only after that, a higher limit for Espoo and Vantaa, whose service answers for two cities: 90 an hour, which is one request in 40 seconds.
