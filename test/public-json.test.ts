@@ -24,7 +24,9 @@ test("is as its schema says, which misses nothing", () => {
 
 test("knows nothing of where it's listed, and names no source of recipes without an open licence", () => {
   const text = JSON.stringify(about);
-  expect(text).not.toMatch(/mcpapp|kaarea|nuorten|espoo catering|www\.espoo\.fi/i);
+  expect(text).not.toMatch(/kaarea|nuorten|espoo catering|www\.espoo\.fi/i);
+  const hosts = new Set((text.match(/https?:\/\/[^\s")]+/g) ?? []).map((url) => new URL(url).host));
+  expect(hosts).toEqual(new Set([...about.sources.map((source) => new URL(source.url).host), "creativecommons.org"]));
   for (const name of ["Compass Group", "Sodexo"]) for (const all of [about.cannot.en, about.cannot.fi]) expect(all.join()).toContain(name);
   // The towns that the README names, and no other
   const readme = readFileSync("README.md", "utf8");
