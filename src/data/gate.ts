@@ -106,6 +106,9 @@ export class Gate {
     });
   }
 
+  /** Asked for anew next time */
+  forget = (name: string): boolean => this.kept.remove(name);
+
   /** What hardly changes: a day old at most, or what `times` says. When it can't be read again, the last one with the reason. */
   async list<T>({ host }: Kitchen, name: string, load: () => Promise<T>, times = SCHOOLS): Promise<Listed<T>> {
     const fresh = () => {

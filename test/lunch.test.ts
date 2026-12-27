@@ -453,6 +453,92 @@ describe("days without a menu", () => {
   });
 });
 
+describe("a school's groups, which hardly change", () => {
+  const SCHOOL = "vantaa:EsimKO";
+  const LATER = 4 * HOUR;
+
+  test("are asked for once a day, and its menu every 3 hours", async () => {
+    const { answers, hosts, clock } = await program(THURSDAY);
+    const asked = async () => {
+      hosts.heard = [];
+      expect(await answers.menu({ school: SCHOOL, when: "next_week" })).toContain("Linssipata");
+      return hosts.asked;
+    };
+    expect(await asked()).toEqual(["vantaa list", "vantaa groups", "vantaa menus", "vantaa codes"]);
+    for (let i = 0; i < 5; i++) {
+      clock.at += LATER;
+      expect(await asked()).toEqual(["vantaa menus"]);
+    }
+    clock.at += LATER;
+    expect((await asked()).sort()).toEqual(["vantaa codes", "vantaa groups", "vantaa list", "vantaa menus"]);
+  });
+
+  /** The kitchen has put its schools into other groups */
+  const regroup = ({ hosts }: Awaited<ReturnType<typeof program>>) => {
+    hosts.restaurants.vantaa.find((r) => r.UniqueCode === "EsimKO")!.groups = ["Uusi"];
+    hosts.cooked = (day, _, group) => (group === "Uusi" ? cooked(day) : undefined);
+  };
+
+  test("are asked for again before a menu is called empty, and only then", async () => {
+    const at = await program(THURSDAY);
+    await at.answers.menu({ school: SCHOOL });
+    regroup(at);
+    at.clock.at += LATER;
+    at.hosts.heard = [];
+    expect(await at.answers.menu({ school: SCHOOL })).toContain("Linssipata");
+    expect(at.hosts.asked).toEqual(["vantaa menus", "vantaa groups", "vantaa menus"]);
+
+    // In the holidays nothing is found with the new ones either
+    at.hosts.cooked = () => undefined;
+    for (const [later, asked] of [[LATER, ["menus", "groups"]], [HOUR, ["menus"]], [HOUR, ["menus"]], [HOUR, ["menus", "groups"]]] as const) {
+      at.clock.at += later;
+      at.hosts.heard = [];
+      expect(await at.answers.menu({ school: SCHOOL })).toContain("No menu is published");
+      expect(at.hosts.asked).toEqual(asked.map((what) => `vantaa ${what}`));
+      expect(await at.answers.menu({ school: SCHOOL })).toContain("No menu is published");
+      expect(at.hosts.heard).toHaveLength(asked.length);
+    }
+  });
+
+  test.each([400, 500])("are asked for again after an error (%i) for the old ones", async (status) => {
+    const at = await program(THURSDAY);
+    await at.answers.menu({ school: SCHOOL });
+    regroup(at);
+    at.hosts.instead = (h) => (/RestaurantMeals/.test(h.path) && !h.body.includes("Uusi") ? { status } : undefined);
+    at.clock.at += LATER;
+    const said = await at.answers.menu({ school: SCHOOL }).catch((err: Error) => err.message);
+    if (status === 500) {
+      expect(said).toContain("answered with an error (500)");
+      at.clock.at += 2 * 60_000;
+    }
+    expect(await at.answers.menu({ school: SCHOOL })).toContain("Linssipata");
+  });
+
+  test("one of two that fails is named, and doesn't take the other one's menu away", async () => {
+    const at = await program(THURSDAY);
+    const school = "espoo:Mallikoulujalukio";
+    await at.answers.menu({ school });
+    at.hosts.instead = (h) => (/RestaurantMeals/.test(h.path) && h.body.includes('"Name":"Lukio"') ? { status: 500 } : undefined);
+    at.clock.at += LATER;
+    expect(await at.answers.menu({ school })).toMatch(/^NOT ALL: The menu for Lukio is missing: [\s\S]*Kalapata/);
+    at.hosts.instead = () => undefined;
+    at.clock.at += 2 * 60_000;
+    at.hosts.heard = [];
+    expect(await at.answers.menu({ school })).toContain("The same for Ylakoulu and Lukio.");
+    expect(at.hosts.asked).toEqual(["espoo groups", "espoo menus"]);
+  });
+
+  test("that the version before has kept aren't misread", async () => {
+    const { answers, kept, clock, hosts } = await program(THURSDAY);
+    await answers.schools({ city: "Vantaa" });
+    // An array, under the name that they had
+    kept.put(`groups ${SCHOOL} 2027-01-04`, [{ Name: "Vanha", DietGroupId: "diets" }], 3 * HOUR);
+    clock.at += 60_000;
+    expect(await answers.menu({ school: SCHOOL })).toContain("Linssipata");
+    expect(hosts.asked).toContain("vantaa groups");
+  });
+});
+
 describe("a failure is never a day without lunch", () => {
   const FAILS: [string, (h: Heard) => ReturnType<Awaited<ReturnType<typeof program>>["hosts"]["instead"]>, RegExp][] = [
     ["an error", () => ({ status: 503 }), /answered with an error \(503\)/],
@@ -931,7 +1017,7 @@ describe("what goes out", () => {
     // Two groups in Espoo
     expect(names.filter((n) => /^menu [\w-]{43}$/.test(n))).toHaveLength(6);
     // The rest shows a city or a kitchen, and SECURITY.md says so
-    expect(names.filter((n) => !/^(menu|groups|ingredients) [\w-]{43}$/.test(n)).sort()).toEqual(["codes espoo diets fi", "codes helsinki diets fi", "codes vantaa diets fi", "schools espoo", "schools helsinki", "schools palmia", "schools vantaa", "times asked cgi", "times asked helsinki", "times asked mealdoo", "times asked palmia"]);
+    expect(names.filter((n) => !/^(menu|school-groups|ingredients) [\w-]{43}$/.test(n)).sort()).toEqual(["codes espoo diets fi", "codes helsinki diets fi", "codes vantaa diets fi", "schools espoo", "schools helsinki", "schools palmia", "schools vantaa", "times asked cgi", "times asked helsinki", "times asked mealdoo", "times asked palmia"]);
   });
 
   test("the pictures in Espoo's menus aren't kept", async () => {

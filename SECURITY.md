@@ -36,7 +36,7 @@ It only reads, and only when an assistant asks, which can be in a routine. One r
 | What | Until |
 | --- | --- |
 | Menus and ingredients | 3 hours, or an hour when nothing was published |
-| What the codes mean | A day |
+| Which groups Helsinki's, Espoo's and Vantaa's kitchens cook for at a school, and what the codes mean | A day |
 | The lists of schools. They're public, and the same whoever asks | 14 days. They're read again after a day |
 | The lists of recipes and, for Helsinki, the recipes in it | 60 days. They're read again after 7 |
 | A recipe that was opened | 60 days. It's read again after 30 |
@@ -57,7 +57,7 @@ The program has no address of its own: only the assistant that started it can ta
 
 **Where it's kept.** In a Durable Object inside the EU. The requests leave from another part of your server, which Cloudflare runs in Finland. They and the answers pass through it and aren't kept there. The list of connected assistants is in Cloudflare KV, which is worldwide and holds nothing about you.
 
-- Everything in it is encrypted (AES-256-GCM) with a key that the server makes and keeps in the same Cloudflare account. So this protects against a copy of the storage, not against someone in your account. The names of what's kept aren't encrypted. Those of menus and ingredients say "menu" or "ingredients", and in place of the school a mark that only the key can make. Others can be read: which kitchen was asked and how often, whose lists of schools and recipes are there, and in which language a city's codes were looked up. So a copy of the storage shows the city, but not the school. Kauniainen has one menu for the whole town.
+- Everything in it is encrypted (AES-256-GCM) with a key that the server makes and keeps in the same Cloudflare account. So this protects against a copy of the storage, not against someone in your account. The names of what's kept aren't encrypted. Those of menus, groups and ingredients say "menu", "school-groups" or "ingredients", and in place of the school a mark that only the key can make. Others can be read: which kitchen was asked and how often, whose lists of schools and recipes are there, and in which language a city's codes were looked up. So a copy of the storage shows the city, but not the school. Kauniainen has one menu for the whole town.
 - Whoever can sign in to your Cloudflare account, or change your copy on GitHub, can change what your server does, and so see what you ask from then on. Use two-factor sign-in on both.
 - Cloudflare's logs are off for this Worker, and it writes nothing to them.
 

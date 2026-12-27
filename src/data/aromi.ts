@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { cut, tidy } from "../text.ts";
 import { Tell } from "../tell.ts";
-import { addDays, dateOf, type Days, isDay, mondayOf, sayDay } from "../when.ts";
+import { addDays, dateOf, type Day, type Days, isDay, mondayOf, sayDay } from "../when.ts";
 import { type Gate, HOSTS, HOUR, type Kitchen } from "./gate.ts";
 import type { DayMenu, Dish, Group, Language, Meal, Meanings, Menu, School, Schools, Source } from "./source.ts";
 
@@ -22,6 +22,7 @@ const CITIES: City[] = [
 /** So far a menu is asked for at once: the answer also shows when the next lunch is */
 const DAYS = 28;
 const MOST_GROUPS = 4;
+const FRESH = 3 * HOUR;
 const text = z.string().transform(tidy).pipe(z.string().min(1));
 
 const PageInfo = z.object({
@@ -33,6 +34,11 @@ const Restaurant = z.object({ Id: z.string(), UniqueCode: z.string().nullish(), 
 /** Sent back as it came, with all that's in it */
 const Groups = z.array(z.looseObject({ Name: z.string(), DietGroupId: z.string() }));
 type DinerGroup = z.infer<typeof Groups>[number];
+/** A school's groups, and when they were read */
+interface Diners {
+  at: number;
+  all: DinerGroup[];
+}
 const Dated = z.object({ Date: z.string() });
 const DayData = z.object({ Date: z.string(), DateOffset: z.string(), Meals: z.array(z.object({ MealId: z.string(), MealName: z.string().nullish(), Dishes: z.array(z.unknown()) })) });
 const DishData = z.object({ DishName: text, DietDetails: z.string().nullish(), RecipeLabelsPicture: z.array(z.object({ FileName: z.string().nullish() })).nullish() });
@@ -159,18 +165,39 @@ class Aromi implements Source {
   }
 
   async menu(school: School, { from, to }: Days, language: Language): Promise<Menu> {
-    const { kitchen } = this.city;
-    const { guid } = school as Place;
     const monday = mondayOf(dateOf(this.gate.now()));
     const start = from >= monday && to < addDays(monday, DAYS) ? monday : mondayOf(from);
-    const end = addDays(start, DAYS - 1);
-    const groups = await this.gate.keep(
-      kitchen,
-      this.gate.named("groups", school.id, start),
-      () => this.gate.ask(kitchen, this.url("fi", "GetRestaurantPublicDinerGroups", { id: guid, startDate: start, endDate: end }), (json) => Groups.parse(json), { school: school.id }),
-      (all) => (all.length ? 3 : 1) * HOUR,
+    const name = this.gate.named("school-groups", school.id, start);
+    const read = async (groups: Promise<Diners>) => this.read(school, await groups, start, language);
+    const groups = this.groups(school, name, start);
+    if ((await groups).at > this.gate.now() - FRESH) return read(groups);
+    // Nothing, or an error, can also mean that the school is in other groups by now
+    const menu = await read(groups).catch((err: unknown) => {
+      if (err instanceof Tell) return undefined;
+      throw err;
+    });
+    const some = menu?.groups.some((g) => g.days.length) ? menu : undefined;
+    if (some && some.groups.length === Math.min(some.of, MOST_GROUPS)) return some;
+    this.gate.forget(name);
+    return some ?? read(this.groups(school, name, start));
+  }
+
+  private groups = (school: School, name: string, start: Day): Promise<Diners> =>
+    this.gate.keep(
+      this.city.kitchen,
+      name,
+      async () => ({
+        at: this.gate.now(),
+        all: await this.gate.ask(this.city.kitchen, this.url("fi", "GetRestaurantPublicDinerGroups", { id: (school as Place).guid, startDate: start, endDate: addDays(start, DAYS - 1) }), (json) => Groups.parse(json), { school: school.id }),
+      }),
+      ({ all }) => (all.length ? 24 : 1) * HOUR,
     );
-    if (!groups.length) return { at: this.gate.now(), until: end, groups: [{ name: "", days: [] }], of: 1, undated: false, missing: [], language };
+
+  private async read(school: School, { at: asOf, all: groups }: Diners, start: Day, language: Language): Promise<Menu> {
+    const { kitchen } = this.city;
+    const { guid } = school as Place;
+    const end = addDays(start, DAYS - 1);
+    if (!groups.length) return { at: asOf, until: end, groups: [{ name: "", days: [] }], of: 1, undated: false, missing: [], language };
     const missing: string[] = [];
     const found: (AromiGroup & { at: number })[] = [];
     let failed: Tell | undefined;
@@ -186,7 +213,7 @@ class Aromi implements Source {
             const at = this.gate.now();
             return { at, ...(await this.gate.ask(kitchen, this.url(language, "Common/Restaurant/RestaurantMeals", { Id: guid, StartDate: start, EndDate: end }), daysOf, { body: { ...asked, SuitabilityDietIds: [] }, school: school.id })) };
           },
-          ({ days, lost }) => (days.length && !lost && !days.some((d) => d.unread) ? 3 : 1) * HOUR,
+          ({ days, lost }) => (days.length && !lost && !days.some((d) => d.unread) ? FRESH : HOUR),
         );
         if (one.lost) missing.push(`${one.lost} ${one.lost === 1 ? "day" : "days"} in the kitchen's data couldn't be read, and it isn't known which.`);
         undated ||= one.lost > 0;
@@ -246,7 +273,7 @@ class Aromi implements Source {
           { body: { ...asked, SuitabilityDietIds: [] }, extra: true },
         ),
       }),
-      () => 3 * HOUR,
+      () => FRESH,
     );
     return { at, dishes: join(meal.dishes, list) };
   }
